@@ -221,7 +221,7 @@ namespace SrsMcPsqa.Esapi
                     {
                         bool dose = (log.Category ?? "").IndexOf("Dose", StringComparison.OrdinalIgnoreCase) >= 0;
                         var lines = (log.MessageLines ?? Enumerable.Empty<string>()).ToList();
-                        string cat = string.IsNullOrEmpty(log.Category) ? "(none)" : log.Category;
+                        string cat = log.Category is string category && category.Length > 0 ? category : "(none)";
                         categories[cat] = (categories.TryGetValue(cat, out var c) ? c : 0) + lines.Count;
                         foreach (var line in lines)
                         {
