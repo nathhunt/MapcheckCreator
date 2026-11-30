@@ -397,6 +397,9 @@ namespace SrsMcPsqa.Fake
             }
         }
 
+        public Task<IReadOnlyList<string>> ListCalculationModelsAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>(new[] { "AcurosXB_1612", "AcurosXB_1612_water", "AAA_1612" });
+
         public Task<IReadOnlyList<string>> ListPlanIdsAsync(string courseId, CancellationToken ct = default)
         {
             lock (_lock)

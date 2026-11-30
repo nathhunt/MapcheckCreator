@@ -79,8 +79,8 @@
                         </StackPanel>
                     </Grid>
                     <TextBlock Style="{StaticResource Label}" Text="Calculation model the template phantom is set up for" />
-                    <ComboBox Width="320" HorizontalAlignment="Left" IsEditable="True" ItemsSource="{Binding CalculationModels}"
-                              Text="{Binding Edit.TemplateCalculationModel, UpdateSourceTrigger=LostFocus}" />
+                    <ComboBox Width="320" MinWidth="320" HorizontalAlignment="Left" ItemsSource="{Binding CalculationModels}"
+                              SelectedItem="{Binding SelectedCalculationModel}" />
                     <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding CalculationModelHint}" />
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
                                Text="QA plans use the clinical plan's calculation model, so they are only created or recalculated for clinical plans calculated with this model. The list shows the photon dose models Eclipse offers for the loaded plan." />

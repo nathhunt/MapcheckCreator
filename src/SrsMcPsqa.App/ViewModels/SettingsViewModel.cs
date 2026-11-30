@@ -42,6 +42,7 @@ namespace SrsMcPsqa.App.ViewModels
             Status = "";
             IsUnlocked = false;
             RefreshModels();
+            _ = LoadModelsAsync();
         }
 
         // ------------------------------------------------------------------ department settings lock
@@ -98,27 +99,54 @@ namespace SrsMcPsqa.App.ViewModels
         }
 
         // ------------------------------------------------------------------ template phantom calculation model
-        /// <summary>Photon dose models Eclipse offers for the loaded clinical plan, plus the saved one if it isn't among them.</summary>
+        /// <summary>Photon dose models Eclipse offers, plus the saved one if it isn't among them.</summary>
         public ObservableCollection<string> CalculationModels { get; } = new ObservableCollection<string>();
         [ObservableProperty] private string _calculationModelHint = "";
+        /// <summary>Models Eclipse offered (null = not asked yet).</summary>
+        private IReadOnlyList<string>? _offeredModels;
 
         partial void OnEditChanged(AppSettings value) { ValidationResults.Clear(); RefreshModels(); }
+
+        /// <summary>Asks Eclipse for the models (loaded plan, else any plan of the open patient).</summary>
+        private async Task LoadModelsAsync()
+        {
+            if (Session.ClinicalPlan?.AvailableCalculationModels is { Count: > 0 } fromPlan) { _offeredModels = fromPlan; RefreshModels(); return; }
+            if (Session.Patient == null) { RefreshModels(); return; }
+            try { _offeredModels = await Session.Service.ListCalculationModelsAsync(); }
+            catch (System.Exception ex) { Log.Warn("Listing the calculation models failed: " + ex.Message); }
+            RefreshModels();
+        }
 
         private void RefreshModels()
         {
             if (Edit == null) return;
-            var available = Session.ClinicalPlan?.AvailableCalculationModels ?? new List<string>();
-            CalculationModels.Clear();
-            foreach (var m in available) CalculationModels.Add(m);
+            var available = _offeredModels ?? Session.ClinicalPlan?.AvailableCalculationModels ?? new List<string>();
             string saved = Edit.TemplateCalculationModel?.Trim() ?? "";
             bool listed = available.Any(m => string.Equals(m, saved, System.StringComparison.OrdinalIgnoreCase));
-            if (saved.Length > 0 && !listed) CalculationModels.Insert(0, saved);
+            CalculationModels.Clear();
+            if (saved.Length > 0 && !listed) CalculationModels.Add(saved);
+            foreach (var m in available) CalculationModels.Add(m);
+            // Keep the selection showing after the list is rebuilt (the combo clears it when its item is removed).
+            OnPropertyChanged(nameof(SelectedCalculationModel));
             CalculationModelHint =
+                available.Count == 0 ? (Session.Patient == null
+                    ? "Open a patient (step 1) to list the models Eclipse offers."
+                    : "Eclipse didn't list any models (the open patient has no external beam plan).") :
                 saved.Length == 0 ? "Not set: creating QA plans is off until it is." :
-                Session.ClinicalPlan == null ? "Load a clinical plan (step 1) to list the models Eclipse offers." :
-                !listed ? $"'{saved}' isn't among the models Eclipse offers for the loaded plan." :
-                Session.ClinicalPlan.CalculationModel.Length > 0
-                    ? $"The loaded plan is calculated with {Session.ClinicalPlan.CalculationModel}." : "";
+                !listed ? $"'{saved}' isn't among the models Eclipse offers." : "";
+        }
+
+        /// <summary>The chosen model (bound to the dropdown).</summary>
+        public string? SelectedCalculationModel
+        {
+            get => string.IsNullOrWhiteSpace(Edit?.TemplateCalculationModel) ? null
+                : CalculationModels.FirstOrDefault(m => string.Equals(m, Edit!.TemplateCalculationModel.Trim(), System.StringComparison.OrdinalIgnoreCase));
+            set
+            {
+                if (Edit == null || value == null) return; // null comes from the list being rebuilt, not the user
+                Edit.TemplateCalculationModel = value;
+                RefreshModels();
+            }
         }
 
         /// <summary>

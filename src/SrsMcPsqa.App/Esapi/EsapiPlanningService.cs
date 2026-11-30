@@ -249,6 +249,21 @@ namespace SrsMcPsqa.Esapi
                 return course.PlanSetups.Select(p => Summary(course, p)).Where(s => s.IsQaPlan).ToList();
             });
 
+        public Task<IReadOnlyList<string>> ListCalculationModelsAsync(CancellationToken ct = default) =>
+            _worker.RunAsync<IReadOnlyList<string>>("list calculation models", app =>
+            {
+                if (_patient == null) return Array.Empty<string>();
+                ExternalPlanSetup? plan = null;
+                if (_clinicalCourseId != null && _clinicalPlanId != null)
+                    plan = _patient.Courses.FirstOrDefault(c => c.Id == _clinicalCourseId)?.ExternalPlanSetups.FirstOrDefault(p => p.Id == _clinicalPlanId);
+                plan ??= _patient.Courses.SelectMany(c => c.ExternalPlanSetups).FirstOrDefault();
+                if (plan == null) return Array.Empty<string>();
+                var models = plan.GetModelsForCalculationType(CalculationType.PhotonVolumeDose)?
+                    .Where(m => !string.IsNullOrEmpty(m)).Distinct().ToList() ?? new List<string>();
+                _log($"Calculation models offered (from plan '{plan.Id}'): {string.Join(", ", models)}.");
+                return models;
+            });
+
         public Task<IReadOnlyList<string>> ListPlanIdsAsync(string courseId, CancellationToken ct = default) =>
             _worker.RunAsync<IReadOnlyList<string>>($"list plan IDs in '{courseId}'", app =>
             {

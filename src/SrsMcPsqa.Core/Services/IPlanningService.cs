@@ -197,6 +197,12 @@ namespace SrsMcPsqa.Core.Services
         /// </summary>
         Task<IReadOnlyList<string>> ListPlanIdsAsync(string courseId, CancellationToken ct = default);
 
+        /// <summary>
+        /// Photon volume dose calculation models Eclipse offers (for Settings), from the loaded clinical plan, else any
+        /// external beam plan of the open patient. Empty when no patient is open or it has no such plan.
+        /// </summary>
+        Task<IReadOnlyList<string>> ListCalculationModelsAsync(CancellationToken ct = default);
+
         /// <summary>Deletes tagged QA plans only.</summary>
         Task DeleteQaPlansAsync(string courseId, IReadOnlyCollection<string> planIds, IProgress<string>? progress = null, CancellationToken ct = default);
     }
