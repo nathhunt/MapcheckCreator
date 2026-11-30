@@ -54,6 +54,7 @@ namespace VMS.TPS.Common.Model.API
         public IEnumerable<PlanSetup> PlanSetups => throw new NotImplementedException();
         public IEnumerable<ExternalPlanSetup> ExternalPlanSetups => throw new NotImplementedException();
         public bool IsCompleted() => throw new NotImplementedException();
+        public ExternalPlanSetup AddExternalPlanSetup(StructureSet structureSet) => throw new NotImplementedException();
         public ExternalPlanSetup AddExternalPlanSetupAsVerificationPlan(StructureSet structureSet, ExternalPlanSetup verifiedPlan) => throw new NotImplementedException();
         public bool CanRemovePlanSetup(PlanSetup planSetup) => throw new NotImplementedException();
         public void RemovePlanSetup(PlanSetup planSetup) => throw new NotImplementedException();

@@ -352,9 +352,12 @@ namespace SrsMcPsqa.Esapi
                 var ss = RequirePatient().StructureSets.FirstOrDefault(s => s.UID == request.StructureSetUid)
                          ?? throw new InvalidOperationException("The phantom structure set was not found in the patient.");
 
-                progress?.Report($"{request.PlanId}: creating the verification plan on '{ss.Image.Id}'...");
-                var qa = QaSteps.Run(steps, request.PlanId, "Create verification plan", () => course.AddExternalPlanSetupAsVerificationPlan(ss, clinical),
-                    _ => $"on {ss.Image.Id}, verifies {clinical.Id}");
+                // The 5×5 plan is an ordinary plan: preset MUs are ignored on verification plans (V9), and it verifies nothing.
+                progress?.Report($"{request.PlanId}: creating the {(request.IsReferenceField ? "plan" : "verification plan")} on '{ss.Image.Id}'...");
+                var qa = request.IsReferenceField
+                    ? QaSteps.Run(steps, request.PlanId, "Create plan", () => course.AddExternalPlanSetup(ss), _ => $"on {ss.Image.Id}")
+                    : QaSteps.Run(steps, request.PlanId, "Create verification plan", () => course.AddExternalPlanSetupAsVerificationPlan(ss, clinical),
+                        _ => $"on {ss.Image.Id}, verifies {clinical.Id}");
                 try
                 {
                     return request.IsReferenceField
@@ -433,8 +436,8 @@ namespace SrsMcPsqa.Esapi
                 qa.Comment = new QaPlanTag(clinical.UID, request.Orientation, Array.Empty<string>(), isReferenceField: true).Format();
                 // Same prescription as the QA plans: the MU method sets weights from the dose per fraction.
                 qa.SetPrescription(1, clinical.DosePerFraction, clinical.TreatmentPercentage);
-                messages.AddRange(MatchCalculationModel(clinical, qa));
-                RequirePhantomModel(qa, $"5×5 plan '{request.PlanId}'", isQaPlan: true); // the model it inherited
+                messages.AddRange(SetReferenceModel(clinical, qa));
+                RequirePhantomModel(qa, $"5×5 plan '{request.PlanId}'", isQaPlan: true);
                 return qa.GetCalculationModel(CalculationType.PhotonVolumeDose);
             }, model => model);
 
@@ -463,6 +466,29 @@ namespace SrsMcPsqa.Esapi
                 CourseId = course.Id, PlanId = qa.Id, Orientation = request.Orientation, Isocentre = request.Isocentre,
                 CalculationSucceeded = true, Messages = messages, Dose = dose, IsReferenceField = true,
             };
+        }
+
+        /// <summary>
+        /// The 5×5 plan is an ordinary plan, so it doesn't inherit the clinical model: set the template phantom's model (the
+        /// clinical plan's model, which Eclipse may not report, is checked on the QA plans), else the clinical one, and copy
+        /// the clinical calculation options this model also has (e.g. grid size).
+        /// </summary>
+        private IEnumerable<string> SetReferenceModel(ExternalPlanSetup clinical, ExternalPlanSetup qa)
+        {
+            var notes = new List<string>();
+            string model = !string.IsNullOrWhiteSpace(RequiredCalculationModel) ? RequiredCalculationModel.Trim() : SafeModel(clinical);
+            if (model.Length == 0) throw new InvalidOperationException("No calculation model to use for the 5×5 plan (set the template phantom's model in Settings).");
+            if (qa.GetCalculationModel(CalculationType.PhotonVolumeDose) != model) qa.SetCalculationModel(CalculationType.PhotonVolumeDose, model);
+            notes.Add($"Calculation model {model}.");
+            var clinOpts = clinical.PhotonCalculationOptions ?? new Dictionary<string, string>();
+            var qaOpts = qa.GetCalculationOptions(model) ?? new Dictionary<string, string>();
+            foreach (var kv in clinOpts)
+            {
+                if (!qaOpts.TryGetValue(kv.Key, out var current) || current == kv.Value) continue;
+                if (qa.SetCalculationOption(model, kv.Key, kv.Value)) notes.Add($"Option {kv.Key} = {kv.Value}.");
+                else _log($"{qa.Id}: calculation option {kv.Key} = {kv.Value} not accepted; keeping {current}.");
+            }
+            return notes;
         }
 
         /// <summary>One 5×5 field per energy of the clinical treatment beams (machine and dose rate of the first beam of that energy).</summary>
@@ -568,7 +594,20 @@ namespace SrsMcPsqa.Esapi
                 try
                 {
                     using (EclipseTraceListener.Attach(trace.OnLine))
-                        res = byPrescription ? qa.CalculateDose() : qa.CalculateDoseWithPresetValues(presets);
+                    {
+                        if (!byPrescription) res = qa.CalculateDoseWithPresetValues(presets);
+                        else if (pass == 1)
+                        {
+                            // Ordinary plan: try Eclipse's fixed-MU calculation first; fall back to scaling the prescription.
+                            try { res = qa.CalculateDoseWithPresetValues(presets); }
+                            catch (Exception ex) when (!(ex is OperationCanceledException))
+                            {
+                                _log($"{planId}: calculation with preset MUs refused ({ex.Message}); calculating normally and scaling the prescription instead.");
+                                res = qa.CalculateDose();
+                            }
+                        }
+                        else res = qa.CalculateDose();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -598,6 +637,7 @@ namespace SrsMcPsqa.Esapi
                                 : pass < passes ? $"off by up to {worst:0.000} MU; correcting the {(byPrescription ? "prescription" : "weights")}" : $"still off by up to {worst:0.000} MU",
                     MuResults = diffs.Select(d => new BeamMuResult(d.Id, d.qa, d.clin, MuTolerance)).ToList(),
                 });
+                if (ok && byPrescription) _log($"{planId}: MUs set {(pass == 1 ? "by the preset MUs (fixed-MU calculation)" : $"by scaling the prescription ({pass} passes)")}.");
                 if (ok)
                 {
                     notes.Add($"Calculated in {sw.Elapsed.TotalMinutes:0.0} min. MUs equal {what} (max difference {worst:0.000} MU): " +
