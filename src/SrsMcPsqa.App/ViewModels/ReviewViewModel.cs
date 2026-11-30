@@ -159,7 +159,7 @@ namespace SrsMcPsqa.App.ViewModels
                 _patientDose = QaPlanRequests.DoseInPatientFrame(Result.Dose!, Isocentre, ClinicalIso);
                 _current = await BuildViewAsync(ArrayCentre, $"{PlanId} · 5×5 constancy field, gantry {ReferenceField.GantryAngle(Orientation):0}° · calculated dose on the array", null);
                 Infrastructure.Log.Info($"{PlanId} (5×5 constancy, {Orientation.Label()}): iso {Infrastructure.Diagnostics.Vec(Isocentre)}, " +
-                    $"max dose on the array {Scene?.DoseMaxGy:0.000} Gy" + (HasWarnings ? $"; Eclipse: {WarningsText.Replace(Environment.NewLine, " | ")}" : ""));
+                    $"max dose on the array {_current.Value.Item1.DoseMaxGy:0.000} Gy" + (HasWarnings ? $"; Eclipse: {WarningsText.Replace(Environment.NewLine, " | ")}" : ""));
                 ApplyDisplay();
                 return;
             }
