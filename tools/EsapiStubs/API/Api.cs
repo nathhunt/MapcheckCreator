@@ -54,6 +54,7 @@ namespace VMS.TPS.Common.Model.API
         public IEnumerable<PlanSetup> PlanSetups => throw new NotImplementedException();
         public IEnumerable<ExternalPlanSetup> ExternalPlanSetups => throw new NotImplementedException();
         public bool IsCompleted() => throw new NotImplementedException();
+        public ExternalPlanSetup AddExternalPlanSetup(StructureSet structureSet) => throw new NotImplementedException();
         public ExternalPlanSetup AddExternalPlanSetupAsVerificationPlan(StructureSet structureSet, ExternalPlanSetup verifiedPlan) => throw new NotImplementedException();
         public bool CanRemovePlanSetup(PlanSetup planSetup) => throw new NotImplementedException();
         public void RemovePlanSetup(PlanSetup planSetup) => throw new NotImplementedException();
@@ -82,11 +83,14 @@ namespace VMS.TPS.Common.Model.API
         public int? NumberOfFractions => throw new NotImplementedException();
         public DoseValuePresentation DoseValuePresentation { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
         public string PhotonCalculationModel => throw new NotImplementedException();
+        public PlanSetup VerifiedPlan => throw new NotImplementedException();
         public string GetCalculationModel(CalculationType calculationType) => throw new NotImplementedException();
     }
 
     public class ExternalPlanSetup : PlanSetup
     {
+        // On ExternalPlanSetup in ESAPI (not PlanSetup).
+        public IEnumerable<string> GetModelsForCalculationType(CalculationType calculationType) => throw new NotImplementedException();
         public Beam AddVMATBeam(ExternalBeamMachineParameters machineParameters, IEnumerable<double> metersetWeights, double collimatorAngle, double gantryAngle, double gantryStop, GantryDirection gantryDirection, double patientSupportAngle, VVector isocenter) => throw new NotImplementedException();
         public Beam AddConformalArcBeam(ExternalBeamMachineParameters machineParameters, double collimatorAngle, int controlPointCount, double gantryAngle, double gantryStop, GantryDirection gantryDirection, double patientSupportAngle, VVector isocenter) => throw new NotImplementedException();
         public Beam AddMLCArcBeam(ExternalBeamMachineParameters machineParameters, float[,] leafPositions, VRect<double> jawPositions, double collimatorAngle, double gantryAngle, double gantryStop, GantryDirection gantryDirection, double patientSupportAngle, VVector isocenter) => throw new NotImplementedException();
@@ -96,6 +100,7 @@ namespace VMS.TPS.Common.Model.API
         public Beam AddSlidingWindowBeam(ExternalBeamMachineParameters machineParameters, IEnumerable<double> metersetWeights, double collimatorAngle, double gantryAngle, double patientSupportAngle, VVector isocenter) => throw new NotImplementedException();
         public Beam AddMultipleStaticSegmentBeam(ExternalBeamMachineParameters machineParameters, IEnumerable<double> metersetWeights, double collimatorAngle, double gantryAngle, double patientSupportAngle, VVector isocenter) => throw new NotImplementedException();
         public void RemoveBeam(Beam beam) => throw new NotImplementedException();
+        public CalculationResult CalculateDose() => throw new NotImplementedException();
         public CalculationResult CalculateDoseWithPresetValues(List<KeyValuePair<string, MetersetValue>> presetValues) => throw new NotImplementedException();
     }
 
@@ -134,6 +139,12 @@ namespace VMS.TPS.Common.Model.API
         public double MetersetWeight { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
     }
 
+    public class BeamCalculationLog
+    {
+        public string Category => throw new NotImplementedException();
+        public IEnumerable<string> MessageLines => throw new NotImplementedException();
+    }
+
     public class Beam
     {
         public string Id { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
@@ -149,6 +160,7 @@ namespace VMS.TPS.Common.Model.API
         public Technique Technique => throw new NotImplementedException();
         public MLC MLC => throw new NotImplementedException();
         public ControlPointCollection ControlPoints => throw new NotImplementedException();
+        public IEnumerable<BeamCalculationLog> CalculationLogs => throw new NotImplementedException();
         public BeamParameters GetEditableParameters() => throw new NotImplementedException();
         public void ApplyParameters(BeamParameters beamParams) => throw new NotImplementedException();
     }
