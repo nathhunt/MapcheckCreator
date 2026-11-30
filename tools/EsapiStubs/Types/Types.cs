@@ -16,6 +16,7 @@ namespace VMS.TPS.Common.Model.Types
 
     public struct DoseValue
     {
+        public DoseValue(double value, string unitName) { }
         public double Dose => throw new NotImplementedException();
         public string UnitAsString => throw new NotImplementedException();
     }

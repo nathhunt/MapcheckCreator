@@ -98,6 +98,7 @@ namespace VMS.TPS.Common.Model.API
         public Beam AddSlidingWindowBeam(ExternalBeamMachineParameters machineParameters, IEnumerable<double> metersetWeights, double collimatorAngle, double gantryAngle, double patientSupportAngle, VVector isocenter) => throw new NotImplementedException();
         public Beam AddMultipleStaticSegmentBeam(ExternalBeamMachineParameters machineParameters, IEnumerable<double> metersetWeights, double collimatorAngle, double gantryAngle, double patientSupportAngle, VVector isocenter) => throw new NotImplementedException();
         public void RemoveBeam(Beam beam) => throw new NotImplementedException();
+        public CalculationResult CalculateDose() => throw new NotImplementedException();
         public CalculationResult CalculateDoseWithPresetValues(List<KeyValuePair<string, MetersetValue>> presetValues) => throw new NotImplementedException();
     }
 

@@ -525,12 +525,19 @@ namespace SrsMcPsqa.Esapi
         {
             var target = qa.Beams.Where(b => !b.IsSetupField)
                 .ToDictionary(b => b.Id, b => new MetersetValue(ReferenceField.MonitorUnits, DosimeterUnit.MU));
-            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps);
+            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps, byPrescription: true);
         }
 
-        /// <summary>Calculate so that every beam gets exactly its target MU (as above). <paramref name="what"/> names the target in messages.</summary>
+        /// <summary>
+        /// Calculate so that every beam gets exactly its target MU (as above). <paramref name="what"/> names the target in messages.
+        /// <paramref name="byPrescription"/> (5×5 constancy plan): the weights method doesn't apply to a lone open field (no
+        /// clinical weights to match; MU off by ~39 MU, then Eclipse refused the corrected recalculation with "Fixed MU
+        /// calculation is needed but not supported"). Instead calculate plainly (CalculateDose, no preset MUs), then scale
+        /// the prescription dose per fraction by target ÷ MU (every field's MU is proportional to it) and recalculate.
+        /// With several fields the relative weights are evened out too.
+        /// </summary>
         private IEnumerable<string> CalculateWithMus(ExternalPlanSetup qa, IReadOnlyDictionary<string, MetersetValue> clinicalMu, string what,
-            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps)
+            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps, bool byPrescription = false)
         {
             var beams = qa.Beams.Where(b => !b.IsSetupField).ToList();
             if (beams.Count == 0) throw new InvalidOperationException($"'{planId}' has no fields to calculate.");
@@ -538,16 +545,17 @@ namespace SrsMcPsqa.Esapi
 
             double dpf = ToGy(qa.DosePerFraction);
             if (!(dpf > 0)) throw new InvalidOperationException("The QA plan has no dose per fraction, so its MUs can't be set.");
-            foreach (var b in beams) SetWeight(b, clinicalMu[b.Id].Value / (dpf * 100.0));
+            if (!byPrescription) foreach (var b in beams) SetWeight(b, clinicalMu[b.Id].Value / (dpf * 100.0));
 
             var notes = new List<string>();
             string model = qa.GetCalculationModel(CalculationType.PhotonVolumeDose);
             int controlPoints = beams.Sum(b => b.ControlPoints.Count());
-            for (int pass = 1; pass <= 2; pass++)
+            int passes = byPrescription ? 4 : 2;
+            for (int pass = 1; pass <= passes; pass++)
             {
                 ct.ThrowIfCancellationRequested();
-                progress?.Report($"{planId}: calculating dose with {what}{(pass == 2 ? " (correction pass)" : "")}; this can take several minutes and can't be interrupted...");
-                string stepName = pass == 1 ? "Calculate dose" : "Recalculate (MU correction)";
+                progress?.Report($"{planId}: calculating dose with {what}{(pass > 1 ? " (correction pass)" : "")}; this can take several minutes and can't be interrupted...");
+                string stepName = pass == 1 ? "Calculate dose" : pass == 2 ? "Recalculate (MU correction)" : $"Recalculate (MU correction {pass - 1})";
                 string calcDetail = $"{model}, {beams.Count} beams, {controlPoints} control points";
                 steps?.Report(new QaProgressEvent
                 {
@@ -560,7 +568,7 @@ namespace SrsMcPsqa.Esapi
                 try
                 {
                     using (EclipseTraceListener.Attach(trace.OnLine))
-                        res = qa.CalculateDoseWithPresetValues(presets);
+                        res = byPrescription ? qa.CalculateDose() : qa.CalculateDoseWithPresetValues(presets);
                 }
                 catch (Exception ex)
                 {
@@ -585,9 +593,9 @@ namespace SrsMcPsqa.Esapi
                 bool ok = worst <= MuTolerance;
                 steps?.Report(new QaProgressEvent
                 {
-                    PlanId = planId, Step = "Check MUs", State = ok || pass == 1 ? QaStepState.Done : QaStepState.Failed,
+                    PlanId = planId, Step = "Check MUs", State = ok || pass < passes ? QaStepState.Done : QaStepState.Failed,
                     Detail = ok ? $"equal to {what} (max difference {worst:0.000} MU)"
-                                : pass == 1 ? $"off by up to {worst:0.000} MU; correcting the weights" : $"still off by up to {worst:0.000} MU",
+                                : pass < passes ? $"off by up to {worst:0.000} MU; correcting the {(byPrescription ? "prescription" : "weights")}" : $"still off by up to {worst:0.000} MU",
                     MuResults = diffs.Select(d => new BeamMuResult(d.Id, d.qa, d.clin, MuTolerance)).ToList(),
                 });
                 if (ok)
@@ -596,12 +604,28 @@ namespace SrsMcPsqa.Esapi
                               string.Join(", ", diffs.Select(d => $"{d.Id} {d.qa:0.00}")) + ".");
                     return notes;
                 }
-                if (pass == 2)
+                if (pass == passes)
                     throw new InvalidOperationException($"'{planId}': the calculated MUs don't match {what} after correction: " +
                         string.Join(", ", diffs.Select(d => $"{d.Id} {d.qa:0.00} vs {d.clin:0.00}")) + ".");
-                _log($"{planId}: MUs off by up to {worst:0.000}; correcting weights.");
-                foreach (var b in beams)
-                    if (b.Meterset.Value > 0) SetWeight(b, b.WeightFactor * clinicalMu[b.Id].Value / b.Meterset.Value);
+                if (diffs.Any(d => !(d.qa > 0))) throw new InvalidOperationException($"'{planId}': Eclipse gave a field no MU, so it can't be corrected.");
+                if (byPrescription)
+                {
+                    // Every field's MU is proportional to the dose per fraction: scale it by the mean target ÷ MU.
+                    var ratio = diffs.ToDictionary(d => d.Id, d => d.clin / d.qa);
+                    double factor = ratio.Values.Average();
+                    if (beams.Count > 1)
+                        foreach (var b in beams) SetWeight(b, b.WeightFactor * ratio[b.Id] / factor); // even out the fields
+                    var rx = qa.DosePerFraction;
+                    qa.SetPrescription(1, new DoseValue(rx.Dose * factor, rx.UnitAsString), qa.TreatmentPercentage);
+                    _log($"{planId}: MUs off by up to {worst:0.000}; dose per fraction {rx.Dose:0.###} → {rx.Dose * factor:0.###} {rx.UnitAsString}" +
+                         (beams.Count > 1 ? ", field weights evened out." : "."));
+                }
+                else
+                {
+                    _log($"{planId}: MUs off by up to {worst:0.000}; correcting weights.");
+                    foreach (var b in beams)
+                        if (b.Meterset.Value > 0) SetWeight(b, b.WeightFactor * clinicalMu[b.Id].Value / b.Meterset.Value);
+                }
             }
             return notes;
         }
