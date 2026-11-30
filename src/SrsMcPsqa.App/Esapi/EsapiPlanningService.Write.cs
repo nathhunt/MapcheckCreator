@@ -352,9 +352,8 @@ namespace SrsMcPsqa.Esapi
                 var ss = RequirePatient().StructureSets.FirstOrDefault(s => s.UID == request.StructureSetUid)
                          ?? throw new InvalidOperationException("The phantom structure set was not found in the patient.");
 
-                // Ordinary plan (fixed-MU calculation) for the 5×5 and for clinical plans with static/arc fields: preset MUs
-                // are ignored on verification plans (V9), and the weights method only gives intensity-modulated beams' MUs.
-                bool ordinary = request.IsReferenceField || UsesFixedMu(clinical);
+                // QA plans are verification plans of the clinical plan; the 5×5 constancy plan verifies nothing (ordinary plan).
+                bool ordinary = request.IsReferenceField;
                 progress?.Report($"{request.PlanId}: creating the {(ordinary ? "plan" : "verification plan")} on '{ss.Image.Id}'...");
                 var qa = ordinary
                     ? QaSteps.Run(steps, request.PlanId, "Create plan", () => course.AddExternalPlanSetup(ss), _ => $"on {ss.Image.Id}")
@@ -527,13 +526,13 @@ namespace SrsMcPsqa.Esapi
         }
 
         /// <summary>
-        /// Whether QA plans of this clinical plan are verification plans with the weights method (intensity-modulated beams:
-        /// VMAT, sliding window, step-and-shoot) or ordinary plans calculated with fixed MUs (static, conformal-arc and open
-        /// fields: the weights method doesn't give their MUs, and preset MUs are ignored on verification plans, V9).
+        /// Intensity-modulated fields (VMAT, sliding window, step-and-shoot) get their MUs from the weights before the
+        /// calculation; any other field (static, conformal or open arc) is calculated, then its weight is scaled to the
+        /// target MU without recalculating (see <see cref="CalculateWithMus"/>).
         /// </summary>
-        private static bool UsesFixedMu(ExternalPlanSetup clinical) =>
-            clinical.Beams.Where(b => !b.IsSetupField).Any(b => b.MLCPlanType != MLCPlanType.VMAT && b.MLCPlanType != MLCPlanType.DoseDynamic
-                && !(b.MLCPlanType == MLCPlanType.Static && b.ControlPoints.Count() > 2));
+        private static bool IsIntensityModulated(Beam b) =>
+            b.MLCPlanType == MLCPlanType.VMAT || b.MLCPlanType == MLCPlanType.DoseDynamic
+            || (b.MLCPlanType == MLCPlanType.Static && b.ControlPoints.Count() > 2);
 
         /// <summary>
         /// Calculate once so that every beam gets exactly its clinical MU (see <see cref="CalculateWithMus"/>).
@@ -544,16 +543,16 @@ namespace SrsMcPsqa.Esapi
             var clinicalMu = clinical.Beams.Where(b => !b.IsSetupField).ToDictionary(b => b.Id, b => b.Meterset);
             var unknown = qa.Beams.Where(b => !b.IsSetupField && !clinicalMu.ContainsKey(b.Id)).Select(b => b.Id).ToList();
             if (unknown.Count > 0) throw new InvalidOperationException($"QA beams without a clinical beam of the same ID: {string.Join(", ", unknown)}.");
-            return CalculateWithMus(qa, clinicalMu, "the clinical MUs", planId, progress, ct, steps, fixedMu: qa.VerifiedPlan == null);
+            return CalculateWithMus(qa, clinicalMu, "the clinical MUs", planId, progress, ct, steps);
         }
 
-        /// <summary>The 5×5 constancy plan (an ordinary plan): every field 100 MU, fixed-MU calculation.</summary>
+        /// <summary>The 5×5 constancy plan (an ordinary plan): every field 100 MU.</summary>
         private IEnumerable<string> CalculateReferenceField(ExternalPlanSetup qa, string planId, IProgress<string>? progress,
             CancellationToken ct, IProgress<QaProgressEvent>? steps)
         {
             var target = qa.Beams.Where(b => !b.IsSetupField)
                 .ToDictionary(b => b.Id, b => new MetersetValue(ReferenceField.MonitorUnits, DosimeterUnit.MU));
-            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps, fixedMu: true);
+            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps);
         }
 
         /// <summary>One 5×5 cm STATIC jaw field per clinical energy (MLC retracted, collimator and couch 0°).</summary>
@@ -572,30 +571,33 @@ namespace SrsMcPsqa.Esapi
         }
 
         /// <summary>
-        /// One calculation, no recalculation: every beam must come out at its target MU, else the plan fails (and is removed).
+        /// One calculation, no recalculation; every beam must end at its target MU, else the plan fails (and is removed).
         /// <list type="bullet">
-        /// <item><paramref name="fixedMu"/> false (verification plan, intensity-modulated beams): weights = target MU ÷ (dose per
-        /// fraction × 100 MU/Gy), which gives the clinical MUs for these beams (V9); preset MUs are passed too but ignored.</item>
-        /// <item><paramref name="fixedMu"/> true (ordinary plan: static/arc fields and the 5×5): CalculateDoseWithPresetValues with
-        /// the target MUs, Eclipse's fixed-MU calculation; weights untouched.</item>
+        /// <item>All fields intensity-modulated (VMAT etc.): weights = target MU ÷ (dose per fraction × 100 MU/Gy) before the
+        /// calculation, which gives exactly the target MUs (V9: preset MUs are passed too but ignored on v18 verification plans).</item>
+        /// <item>Otherwise (static, conformal/open arc, the 5×5): CalculateDose, then each field's weight × target ÷ calculated MU,
+        /// without recalculating: for these fields Eclipse scales the field's dose and MU with its weight. This is how
+        /// published ESAPI QA scripts set MUs for non-IMRT fields (x2sky/Esapi_CreateQAPlan, travisschultz/TPS_Validation).
+        /// Recalculating after changing the weights is refused ("Fixed MU calculation is needed but not supported").</item>
         /// </list>
         /// </summary>
         private IEnumerable<string> CalculateWithMus(ExternalPlanSetup qa, IReadOnlyDictionary<string, MetersetValue> clinicalMu, string what,
-            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps, bool fixedMu)
+            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps)
         {
             var beams = qa.Beams.Where(b => !b.IsSetupField).ToList();
             if (beams.Count == 0) throw new InvalidOperationException($"'{planId}' has no fields to calculate.");
             var presets = beams.Select(b => new KeyValuePair<string, MetersetValue>(b.Id, clinicalMu[b.Id])).ToList();
+            bool scaleAfter = !beams.All(IsIntensityModulated);
 
             double dpf = ToGy(qa.DosePerFraction);
             if (!(dpf > 0)) throw new InvalidOperationException("The QA plan has no dose per fraction, so its MUs can't be set.");
-            if (!fixedMu) foreach (var b in beams) SetWeight(b, clinicalMu[b.Id].Value / (dpf * 100.0));
+            if (!scaleAfter) foreach (var b in beams) SetWeight(b, clinicalMu[b.Id].Value / (dpf * 100.0));
 
             var notes = new List<string>();
             string model = qa.GetCalculationModel(CalculationType.PhotonVolumeDose);
             int controlPoints = beams.Sum(b => b.ControlPoints.Count());
             ct.ThrowIfCancellationRequested();
-            string method = fixedMu ? "fixed MUs" : "beam weights";
+            string method = scaleAfter ? "weights scaled after the calculation" : "beam weights";
             progress?.Report($"{planId}: calculating dose with {what} ({method}); this can take several minutes and can't be interrupted...");
             const string stepName = "Calculate dose";
             string calcDetail = $"{model}, {beams.Count} beams, {controlPoints} control points, {method}";
@@ -610,7 +612,7 @@ namespace SrsMcPsqa.Esapi
             try
             {
                 using (EclipseTraceListener.Attach(trace.OnLine))
-                    res = qa.CalculateDoseWithPresetValues(presets);
+                    res = scaleAfter ? qa.CalculateDose() : qa.CalculateDoseWithPresetValues(presets);
             }
             catch (Exception ex)
             {
@@ -629,6 +631,24 @@ namespace SrsMcPsqa.Esapi
             foreach (var w in warnings) { _log($"{planId}: {w}"); if (!notes.Contains(w)) notes.Add(w); }
             if (!res.Success) throw new InvalidOperationException($"Eclipse reported that the dose calculation of '{planId}' failed.");
             _log($"{planId}: calculated in {sw.Elapsed.TotalSeconds:F0} s ({model}, {beams.Count} beams, {controlPoints} CPs, {method}).");
+
+            if (scaleAfter)
+            {
+                // No recalculation: Eclipse scales each field's dose and MU with its weight.
+                var scaled = new List<string>();
+                foreach (var b in beams)
+                {
+                    double mu = b.Meterset.Value, target = clinicalMu[b.Id].Value;
+                    if (!(mu > 0)) throw new InvalidOperationException($"'{planId}': Eclipse gave field {b.Id} no MU, so its weight can't be scaled.");
+                    double w = b.WeightFactor;
+                    SetWeight(b, w * target / mu);
+                    scaled.Add($"{b.Id} {mu:0.00} → {b.Meterset.Value:0.00} MU (weight {w:0.####} → {b.WeightFactor:0.####})");
+                }
+                _log($"{planId}: weights scaled to {what}: {string.Join("; ", scaled)}; dose valid: {qa.IsDoseValid}.");
+                if (!qa.IsDoseValid)
+                    throw new InvalidOperationException($"'{planId}': Eclipse marked the dose invalid after the field weights were scaled to {what}, " +
+                        "so it would need a recalculation. The plan is removed.");
+            }
 
             var diffs = beams.Select(b => (b.Id, qa: b.Meterset.Value, clin: clinicalMu[b.Id].Value)).ToList();
             double worst = diffs.Max(d => double.IsNaN(d.qa) ? double.PositiveInfinity : Math.Abs(d.qa - d.clin));
