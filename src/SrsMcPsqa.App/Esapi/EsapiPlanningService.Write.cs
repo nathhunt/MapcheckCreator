@@ -352,9 +352,11 @@ namespace SrsMcPsqa.Esapi
                 var ss = RequirePatient().StructureSets.FirstOrDefault(s => s.UID == request.StructureSetUid)
                          ?? throw new InvalidOperationException("The phantom structure set was not found in the patient.");
 
-                // The 5×5 plan is an ordinary plan: preset MUs are ignored on verification plans (V9), and it verifies nothing.
-                progress?.Report($"{request.PlanId}: creating the {(request.IsReferenceField ? "plan" : "verification plan")} on '{ss.Image.Id}'...");
-                var qa = request.IsReferenceField
+                // Ordinary plan (fixed-MU calculation) for the 5×5 and for clinical plans with static/arc fields: preset MUs
+                // are ignored on verification plans (V9), and the weights method only gives intensity-modulated beams' MUs.
+                bool ordinary = request.IsReferenceField || UsesFixedMu(clinical);
+                progress?.Report($"{request.PlanId}: creating the {(ordinary ? "plan" : "verification plan")} on '{ss.Image.Id}'...");
+                var qa = ordinary
                     ? QaSteps.Run(steps, request.PlanId, "Create plan", () => course.AddExternalPlanSetup(ss), _ => $"on {ss.Image.Id}")
                     : QaSteps.Run(steps, request.PlanId, "Create verification plan", () => course.AddExternalPlanSetupAsVerificationPlan(ss, clinical),
                         _ => $"on {ss.Image.Id}, verifies {clinical.Id}");
@@ -396,8 +398,9 @@ namespace SrsMcPsqa.Esapi
                     // PSQA: one fraction at the clinical dose per fraction (the clinical MUs are per fraction).
                     qa.SetPrescription(1, clinical.DosePerFraction, clinical.TreatmentPercentage);
                     messages.Add($"Prescription 1 × {clinical.DosePerFraction}.");
-                    messages.AddRange(MatchCalculationModel(clinical, qa));
-                    RequirePhantomModel(qa, $"QA plan '{request.PlanId}'", isQaPlan: true); // the model it inherited
+                    // A verification plan inherits the clinical model (checked here); an ordinary plan gets the phantom's model.
+                    messages.AddRange(qa.VerifiedPlan == null ? SetReferenceModel(clinical, qa) : MatchCalculationModel(clinical, qa));
+                    RequirePhantomModel(qa, $"QA plan '{request.PlanId}'", isQaPlan: true);
                     return qa.GetCalculationModel(CalculationType.PhotonVolumeDose);
                 }, model => $"1 × {clinical.DosePerFraction}, {model}");
 
@@ -449,7 +452,7 @@ namespace SrsMcPsqa.Esapi
                 n => $"{n} × 5×5 cm, gantry {gantry:0}°: {string.Join(", ", fields.Select(f => $"{f.EnergyDisplay} {f.DoseRate} MU/min"))}");
             QaSteps.Run(steps, request.PlanId, "Save", () => SaveIfAuto(app, $"creating '{request.PlanId}'"));
 
-            messages.AddRange(CalculateReferenceField(qa, clinical, request.PlanId, progress, ct, steps));
+            messages.AddRange(CalculateReferenceField(qa, request.PlanId, progress, ct, steps));
             var dose = QaSteps.Run(steps, request.PlanId, "Read calculated dose", () => ExtractQaDose(qa, request.DoseRegion, progress, ct));
             QaSteps.Run(steps, request.PlanId, "Save", () => SaveIfAuto(app, $"calculating '{request.PlanId}'"));
             return new QaPlanResult
@@ -460,7 +463,7 @@ namespace SrsMcPsqa.Esapi
         }
 
         /// <summary>
-        /// The 5×5 plan is an ordinary plan, so it doesn't inherit the clinical model: set the template phantom's model (the
+        /// An ordinary plan (the 5×5, or a QA plan with fixed MUs) doesn't inherit the clinical model: set the template phantom's model (the
         /// clinical plan's model, which Eclipse may not report, is checked on the QA plans), else the clinical one, and copy
         /// the clinical calculation options this model also has (e.g. grid size).
         /// </summary>
@@ -468,7 +471,7 @@ namespace SrsMcPsqa.Esapi
         {
             var notes = new List<string>();
             string model = !string.IsNullOrWhiteSpace(RequiredCalculationModel) ? RequiredCalculationModel.Trim() : SafeModel(clinical);
-            if (model.Length == 0) throw new InvalidOperationException("No calculation model to use for the 5×5 plan (set the template phantom's model in Settings).");
+            if (model.Length == 0) throw new InvalidOperationException($"No calculation model to use for '{qa.Id}' (set the template phantom's model in Settings).");
             if (qa.GetCalculationModel(CalculationType.PhotonVolumeDose) != model) qa.SetCalculationModel(CalculationType.PhotonVolumeDose, model);
             notes.Add($"Calculation model {model}.");
             var clinOpts = clinical.PhotonCalculationOptions ?? new Dictionary<string, string>();
@@ -524,8 +527,16 @@ namespace SrsMcPsqa.Esapi
         }
 
         /// <summary>
-        /// Calculate so that every beam gets exactly its clinical MU: weights = clinical MU ÷ (dose/fraction × 100 MU/Gy),
-        /// check after calculation, correct once, else fail. (Preset values are passed too, in case a future version honours them.)
+        /// Whether QA plans of this clinical plan are verification plans with the weights method (intensity-modulated beams:
+        /// VMAT, sliding window, step-and-shoot) or ordinary plans calculated with fixed MUs (static, conformal-arc and open
+        /// fields: the weights method doesn't give their MUs, and preset MUs are ignored on verification plans, V9).
+        /// </summary>
+        private static bool UsesFixedMu(ExternalPlanSetup clinical) =>
+            clinical.Beams.Where(b => !b.IsSetupField).Any(b => b.MLCPlanType != MLCPlanType.VMAT && b.MLCPlanType != MLCPlanType.DoseDynamic
+                && !(b.MLCPlanType == MLCPlanType.Static && b.ControlPoints.Count() > 2));
+
+        /// <summary>
+        /// Calculate once so that every beam gets exactly its clinical MU (see <see cref="CalculateWithMus"/>).
         /// </summary>
         private IEnumerable<string> CalculateWithClinicalMus(ExternalPlanSetup clinical, ExternalPlanSetup qa, string planId, IProgress<string>? progress,
             CancellationToken ct, IProgress<QaProgressEvent>? steps)
@@ -533,35 +544,16 @@ namespace SrsMcPsqa.Esapi
             var clinicalMu = clinical.Beams.Where(b => !b.IsSetupField).ToDictionary(b => b.Id, b => b.Meterset);
             var unknown = qa.Beams.Where(b => !b.IsSetupField && !clinicalMu.ContainsKey(b.Id)).Select(b => b.Id).ToList();
             if (unknown.Count > 0) throw new InvalidOperationException($"QA beams without a clinical beam of the same ID: {string.Join(", ", unknown)}.");
-            return CalculateWithMus(qa, clinicalMu, "the clinical MUs", planId, progress, ct, steps, rebuild: () =>
-            {
-                var iso = RemoveBeams(qa).Iso;
-                EsapiBeamCopier.CopyAll(clinical, qa, iso, _log);
-            });
+            return CalculateWithMus(qa, clinicalMu, "the clinical MUs", planId, progress, ct, steps, fixedMu: qa.VerifiedPlan == null);
         }
 
-        /// <summary>The 5×5 constancy plan: every field 100 MU.</summary>
-        private IEnumerable<string> CalculateReferenceField(ExternalPlanSetup qa, ExternalPlanSetup clinical, string planId, IProgress<string>? progress,
+        /// <summary>The 5×5 constancy plan (an ordinary plan): every field 100 MU, fixed-MU calculation.</summary>
+        private IEnumerable<string> CalculateReferenceField(ExternalPlanSetup qa, string planId, IProgress<string>? progress,
             CancellationToken ct, IProgress<QaProgressEvent>? steps)
         {
             var target = qa.Beams.Where(b => !b.IsSetupField)
                 .ToDictionary(b => b.Id, b => new MetersetValue(ReferenceField.MonitorUnits, DosimeterUnit.MU));
-            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps, byPrescription: true,
-                rebuild: () =>
-                {
-                    var (iso, gantry) = RemoveBeams(qa);
-                    AddReferenceFields(qa, clinical, gantry, iso);
-                });
-        }
-
-        /// <summary>Removes every beam of the plan; returns their isocentre and first gantry angle (to add them again).</summary>
-        private (VVector Iso, double Gantry) RemoveBeams(ExternalPlanSetup qa)
-        {
-            var all = qa.Beams.ToList();
-            var first = all.FirstOrDefault(b => !b.IsSetupField) ?? throw new InvalidOperationException($"'{qa.Id}' has no fields.");
-            var result = (first.IsocenterPosition, first.ControlPoints.First().GantryAngle);
-            foreach (var b in all) qa.RemoveBeam(b);
-            return result;
+            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps, fixedMu: true);
         }
 
         /// <summary>One 5×5 cm STATIC jaw field per clinical energy (MLC retracted, collimator and couch 0°).</summary>
@@ -580,16 +572,16 @@ namespace SrsMcPsqa.Esapi
         }
 
         /// <summary>
-        /// Calculate so that every beam gets exactly its target MU (as above). <paramref name="what"/> names the target in messages.
-        /// <paramref name="byPrescription"/> (5×5 constancy plan): the weights method doesn't apply to a lone open field (no
-        /// clinical weights to match; MU off by ~39 MU, then Eclipse refused the corrected recalculation with "Fixed MU
-        /// calculation is needed but not supported"). Instead calculate plainly (CalculateDose, no preset MUs), then scale
-        /// the prescription dose per fraction by target ÷ MU (every field's MU is proportional to it) and recalculate.
-        /// With several fields the relative weights are evened out too.
+        /// One calculation, no recalculation: every beam must come out at its target MU, else the plan fails (and is removed).
+        /// <list type="bullet">
+        /// <item><paramref name="fixedMu"/> false (verification plan, intensity-modulated beams): weights = target MU ÷ (dose per
+        /// fraction × 100 MU/Gy), which gives the clinical MUs for these beams (V9); preset MUs are passed too but ignored.</item>
+        /// <item><paramref name="fixedMu"/> true (ordinary plan: static/arc fields and the 5×5): CalculateDoseWithPresetValues with
+        /// the target MUs, Eclipse's fixed-MU calculation; weights untouched.</item>
+        /// </list>
         /// </summary>
         private IEnumerable<string> CalculateWithMus(ExternalPlanSetup qa, IReadOnlyDictionary<string, MetersetValue> clinicalMu, string what,
-            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps, bool byPrescription = false,
-            Action? rebuild = null)
+            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps, bool fixedMu)
         {
             var beams = qa.Beams.Where(b => !b.IsSetupField).ToList();
             if (beams.Count == 0) throw new InvalidOperationException($"'{planId}' has no fields to calculate.");
@@ -597,103 +589,62 @@ namespace SrsMcPsqa.Esapi
 
             double dpf = ToGy(qa.DosePerFraction);
             if (!(dpf > 0)) throw new InvalidOperationException("The QA plan has no dose per fraction, so its MUs can't be set.");
-            if (!byPrescription) foreach (var b in beams) SetWeight(b, clinicalMu[b.Id].Value / (dpf * 100.0));
+            if (!fixedMu) foreach (var b in beams) SetWeight(b, clinicalMu[b.Id].Value / (dpf * 100.0));
 
             var notes = new List<string>();
             string model = qa.GetCalculationModel(CalculationType.PhotonVolumeDose);
             int controlPoints = beams.Sum(b => b.ControlPoints.Count());
-            int passes = 4;
-            for (int pass = 1; pass <= passes; pass++)
+            ct.ThrowIfCancellationRequested();
+            string method = fixedMu ? "fixed MUs" : "beam weights";
+            progress?.Report($"{planId}: calculating dose with {what} ({method}); this can take several minutes and can't be interrupted...");
+            const string stepName = "Calculate dose";
+            string calcDetail = $"{model}, {beams.Count} beams, {controlPoints} control points, {method}";
+            steps?.Report(new QaProgressEvent
             {
-                ct.ThrowIfCancellationRequested();
-                progress?.Report($"{planId}: calculating dose with {what}{(pass > 1 ? " (correction pass)" : "")}; this can take several minutes and can't be interrupted...");
-                string stepName = pass == 1 ? "Calculate dose" : pass == 2 ? "Recalculate (MU correction)" : $"Recalculate (MU correction {pass - 1})";
-                string calcDetail = $"{model}, {beams.Count} beams, {controlPoints} control points";
-                steps?.Report(new QaProgressEvent
-                {
-                    PlanId = planId, Step = stepName, State = QaStepState.Running, IsCalculation = true,
-                    Model = model, Beams = beams.Count, ControlPoints = controlPoints, Detail = calcDetail,
-                });
-                var sw = Stopwatch.StartNew();
-                CalculationResult res;
-                var trace = new CalculationTrace(planId, stepName, steps, _log);
-                try
-                {
-                    using (EclipseTraceListener.Attach(trace.OnLine))
-                    {
-                        if (!byPrescription) res = qa.CalculateDoseWithPresetValues(presets);
-                        else if (pass == 1)
-                        {
-                            // Ordinary plan: try Eclipse's fixed-MU calculation first; fall back to scaling the prescription.
-                            try { res = qa.CalculateDoseWithPresetValues(presets); }
-                            catch (Exception ex) when (!(ex is OperationCanceledException))
-                            {
-                                _log($"{planId}: calculation with preset MUs refused ({ex.Message}); calculating normally and scaling the prescription instead.");
-                                res = qa.CalculateDose();
-                            }
-                        }
-                        else res = qa.CalculateDose();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    steps?.Report(new QaProgressEvent { PlanId = planId, Step = stepName, State = QaStepState.Failed, IsCalculation = true, Duration = sw.Elapsed, Detail = ex.Message });
-                    throw;
-                }
-                finally { trace.LogSummary(); }
-                var warnings = trace.Issues;
-                steps?.Report(new QaProgressEvent
-                {
-                    PlanId = planId, Step = stepName, State = res.Success ? QaStepState.Done : QaStepState.Failed, IsCalculation = true,
-                    Model = model, Beams = beams.Count, ControlPoints = controlPoints, Duration = sw.Elapsed,
-                    Detail = res.Success ? calcDetail : "Eclipse reported that the calculation failed",
-                    Warnings = warnings.Count > 0 ? warnings : null,
-                });
-                foreach (var w in warnings) { _log($"{planId}: {w}"); if (!notes.Contains(w)) notes.Add(w); }
-                if (!res.Success) throw new InvalidOperationException($"Eclipse reported that the dose calculation of '{planId}' failed.");
-                _log($"{planId}: calculated in {sw.Elapsed.TotalSeconds:F0} s (pass {pass}, {model}, {beams.Count} beams, {controlPoints} CPs).");
-
-                var diffs = beams.Select(b => (b.Id, qa: b.Meterset.Value, clin: clinicalMu[b.Id].Value)).ToList();
-                double worst = diffs.Max(d => double.IsNaN(d.qa) ? double.PositiveInfinity : Math.Abs(d.qa - d.clin));
-                bool ok = worst <= MuTolerance;
-                steps?.Report(new QaProgressEvent
-                {
-                    PlanId = planId, Step = "Check MUs", State = ok || pass < passes ? QaStepState.Done : QaStepState.Failed,
-                    Detail = ok ? $"equal to {what} (max difference {worst:0.000} MU)"
-                                : pass < passes ? $"off by up to {worst:0.000} MU; correcting (prescription scaled, fields added again)" : $"still off by up to {worst:0.000} MU",
-                    MuResults = diffs.Select(d => new BeamMuResult(d.Id, d.qa, d.clin, MuTolerance)).ToList(),
-                });
-                if (ok && (byPrescription || pass > 1)) _log($"{planId}: MUs set {(pass == 1 ? "by the preset MUs (fixed-MU calculation)" : $"by scaling the prescription ({pass} passes)")}.");
-                if (ok)
-                {
-                    notes.Add($"Calculated in {sw.Elapsed.TotalMinutes:0.0} min. MUs equal {what} (max difference {worst:0.000} MU): " +
-                              string.Join(", ", diffs.Select(d => $"{d.Id} {d.qa:0.00}")) + ".");
-                    return notes;
-                }
-                if (pass == passes)
-                    throw new InvalidOperationException($"'{planId}': the calculated MUs don't match {what} after correction: " +
-                        string.Join(", ", diffs.Select(d => $"{d.Id} {d.qa:0.00} vs {d.clin:0.00}")) + ".");
-                if (diffs.Any(d => !(d.qa > 0))) throw new InvalidOperationException($"'{planId}': Eclipse gave a field no MU, so it can't be corrected.");
-                // Correct: every field's MU is proportional to the dose per fraction, so scale it by the mean target ÷ MU and
-                // even out the fields' relative weights. Eclipse refuses to recalculate a calculated plan whose weights changed
-                // ("Fixed MU calculation is needed but not supported", single static field and 5×5), so the beams are removed
-                // and added again first: the recalculation then starts from fresh beams, like the first pass.
-                var ratio = diffs.ToDictionary(d => d.Id, d => d.clin / d.qa);
-                double factor = ratio.Values.Average();
-                var oldWeights = beams.ToDictionary(b => b.Id, b => b.WeightFactor);
-                var rx = qa.DosePerFraction;
-                qa.SetPrescription(1, new DoseValue(rx.Dose * factor, rx.UnitAsString), qa.TreatmentPercentage);
-                if (rebuild != null)
-                {
-                    rebuild();
-                    beams = qa.Beams.Where(b => !b.IsSetupField).ToList();
-                    var missing = oldWeights.Keys.Except(beams.Select(b => b.Id)).ToList();
-                    if (missing.Count > 0) throw new InvalidOperationException($"'{planId}': fields missing after re-adding them: {string.Join(", ", missing)}.");
-                }
-                foreach (var b in beams) SetWeight(b, oldWeights[b.Id] * ratio[b.Id] / factor);
-                _log($"{planId}: MUs off by up to {worst:0.000}; dose per fraction {rx.Dose:0.###} → {rx.Dose * factor:0.###} {rx.UnitAsString}" +
-                     (rebuild != null ? ", fields added again" : "") + (beams.Count > 1 ? ", relative weights evened out." : "."));
+                PlanId = planId, Step = stepName, State = QaStepState.Running, IsCalculation = true,
+                Model = model, Beams = beams.Count, ControlPoints = controlPoints, Detail = calcDetail,
+            });
+            var sw = Stopwatch.StartNew();
+            CalculationResult res;
+            var trace = new CalculationTrace(planId, stepName, steps, _log);
+            try
+            {
+                using (EclipseTraceListener.Attach(trace.OnLine))
+                    res = qa.CalculateDoseWithPresetValues(presets);
             }
+            catch (Exception ex)
+            {
+                steps?.Report(new QaProgressEvent { PlanId = planId, Step = stepName, State = QaStepState.Failed, IsCalculation = true, Duration = sw.Elapsed, Detail = ex.Message });
+                throw;
+            }
+            finally { trace.LogSummary(); }
+            var warnings = trace.Issues;
+            steps?.Report(new QaProgressEvent
+            {
+                PlanId = planId, Step = stepName, State = res.Success ? QaStepState.Done : QaStepState.Failed, IsCalculation = true,
+                Model = model, Beams = beams.Count, ControlPoints = controlPoints, Duration = sw.Elapsed,
+                Detail = res.Success ? calcDetail : "Eclipse reported that the calculation failed",
+                Warnings = warnings.Count > 0 ? warnings : null,
+            });
+            foreach (var w in warnings) { _log($"{planId}: {w}"); if (!notes.Contains(w)) notes.Add(w); }
+            if (!res.Success) throw new InvalidOperationException($"Eclipse reported that the dose calculation of '{planId}' failed.");
+            _log($"{planId}: calculated in {sw.Elapsed.TotalSeconds:F0} s ({model}, {beams.Count} beams, {controlPoints} CPs, {method}).");
+
+            var diffs = beams.Select(b => (b.Id, qa: b.Meterset.Value, clin: clinicalMu[b.Id].Value)).ToList();
+            double worst = diffs.Max(d => double.IsNaN(d.qa) ? double.PositiveInfinity : Math.Abs(d.qa - d.clin));
+            bool ok = worst <= MuTolerance;
+            steps?.Report(new QaProgressEvent
+            {
+                PlanId = planId, Step = "Check MUs", State = ok ? QaStepState.Done : QaStepState.Failed,
+                Detail = ok ? $"equal to {what} (max difference {worst:0.000} MU)" : $"off by up to {worst:0.000} MU",
+                MuResults = diffs.Select(d => new BeamMuResult(d.Id, d.qa, d.clin, MuTolerance)).ToList(),
+            });
+            if (!ok)
+                throw new InvalidOperationException($"'{planId}': the calculated MUs aren't {what} ({method}): " +
+                    string.Join(", ", diffs.Select(d => $"{d.Id} {d.qa:0.00} vs {d.clin:0.00}")) +
+                    ". The plan isn't recalculated or corrected; it is removed. Send the log to whoever maintains the app.");
+            notes.Add($"Calculated in {sw.Elapsed.TotalMinutes:0.0} min with {method}. MUs equal {what} (max difference {worst:0.000} MU): " +
+                      string.Join(", ", diffs.Select(d => $"{d.Id} {d.qa:0.00}")) + ".");
             return notes;
         }
 
@@ -810,7 +761,7 @@ namespace SrsMcPsqa.Esapi
                 QaSteps.Run(steps, planId, "Save", () => SaveIfAuto(app, $"moving the isocentre of '{planId}'"));
 
                 bool reference = tag?.IsReferenceField == true;
-                var messages = (reference ? CalculateReferenceField(qa, clinical, planId, progress, ct, steps)
+                var messages = (reference ? CalculateReferenceField(qa, planId, progress, ct, steps)
                                           : CalculateWithClinicalMus(clinical, qa, planId, progress, ct, steps)).ToList();
                 var dose = QaSteps.Run(steps, planId, "Read calculated dose", () => ExtractQaDose(qa, doseRegion, progress, ct));
                 QaSteps.Run(steps, planId, "Save", () => SaveIfAuto(app, $"recalculating '{planId}'"));
