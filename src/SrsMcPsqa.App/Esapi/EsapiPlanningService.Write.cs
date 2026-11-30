@@ -442,23 +442,14 @@ namespace SrsMcPsqa.Esapi
             }, model => model);
 
             var fields = ReferenceFieldSpecs(clinical);
-            double gantry = ReferenceField.GantryAngle(request.Orientation), h = ReferenceField.FieldSizeMm / 2;
+            double gantry = ReferenceField.GantryAngle(request.Orientation);
             var iso = new VVector(request.Isocentre.X, request.Isocentre.Y, request.Isocentre.Z);
             progress?.Report($"{request.PlanId}: adding {fields.Count} 5×5 field(s) at gantry {gantry:0}°...");
-            QaSteps.Run(steps, request.PlanId, "Add 5×5 fields", () =>
-            {
-                foreach (var f in fields)
-                {
-                    var mp = new ExternalBeamMachineParameters(f.Machine, f.Energy, f.DoseRate, ReferenceField.Technique, f.Fluence);
-                    var b = qa.AddStaticBeam(mp, new VRect<double>(-h, -h, h, h), 0, gantry, 0, iso);
-                    b.Id = f.BeamId;
-                    _log($"{request.PlanId}: field {f.BeamId}: {f.Machine} {f.EnergyDisplay}, {f.DoseRate} MU/min, technique {ReferenceField.Technique}, 5×5 cm jaws, gantry {gantry:0}°, couch 0°.");
-                }
-                return fields.Count;
-            }, n => $"{n} × 5×5 cm, gantry {gantry:0}°: {string.Join(", ", fields.Select(f => $"{f.EnergyDisplay} {f.DoseRate} MU/min"))}");
+            QaSteps.Run(steps, request.PlanId, "Add 5×5 fields", () => AddReferenceFields(qa, clinical, gantry, iso),
+                n => $"{n} × 5×5 cm, gantry {gantry:0}°: {string.Join(", ", fields.Select(f => $"{f.EnergyDisplay} {f.DoseRate} MU/min"))}");
             QaSteps.Run(steps, request.PlanId, "Save", () => SaveIfAuto(app, $"creating '{request.PlanId}'"));
 
-            messages.AddRange(CalculateReferenceField(qa, request.PlanId, progress, ct, steps));
+            messages.AddRange(CalculateReferenceField(qa, clinical, request.PlanId, progress, ct, steps));
             var dose = QaSteps.Run(steps, request.PlanId, "Read calculated dose", () => ExtractQaDose(qa, request.DoseRegion, progress, ct));
             QaSteps.Run(steps, request.PlanId, "Save", () => SaveIfAuto(app, $"calculating '{request.PlanId}'"));
             return new QaPlanResult
@@ -542,16 +533,50 @@ namespace SrsMcPsqa.Esapi
             var clinicalMu = clinical.Beams.Where(b => !b.IsSetupField).ToDictionary(b => b.Id, b => b.Meterset);
             var unknown = qa.Beams.Where(b => !b.IsSetupField && !clinicalMu.ContainsKey(b.Id)).Select(b => b.Id).ToList();
             if (unknown.Count > 0) throw new InvalidOperationException($"QA beams without a clinical beam of the same ID: {string.Join(", ", unknown)}.");
-            return CalculateWithMus(qa, clinicalMu, "the clinical MUs", planId, progress, ct, steps);
+            return CalculateWithMus(qa, clinicalMu, "the clinical MUs", planId, progress, ct, steps, rebuild: () =>
+            {
+                var iso = RemoveBeams(qa).Iso;
+                EsapiBeamCopier.CopyAll(clinical, qa, iso, _log);
+            });
         }
 
         /// <summary>The 5×5 constancy plan: every field 100 MU.</summary>
-        private IEnumerable<string> CalculateReferenceField(ExternalPlanSetup qa, string planId, IProgress<string>? progress,
+        private IEnumerable<string> CalculateReferenceField(ExternalPlanSetup qa, ExternalPlanSetup clinical, string planId, IProgress<string>? progress,
             CancellationToken ct, IProgress<QaProgressEvent>? steps)
         {
             var target = qa.Beams.Where(b => !b.IsSetupField)
                 .ToDictionary(b => b.Id, b => new MetersetValue(ReferenceField.MonitorUnits, DosimeterUnit.MU));
-            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps, byPrescription: true);
+            return CalculateWithMus(qa, target, $"{ReferenceField.MonitorUnits:0} MU per field", planId, progress, ct, steps, byPrescription: true,
+                rebuild: () =>
+                {
+                    var (iso, gantry) = RemoveBeams(qa);
+                    AddReferenceFields(qa, clinical, gantry, iso);
+                });
+        }
+
+        /// <summary>Removes every beam of the plan; returns their isocentre and first gantry angle (to add them again).</summary>
+        private (VVector Iso, double Gantry) RemoveBeams(ExternalPlanSetup qa)
+        {
+            var all = qa.Beams.ToList();
+            var first = all.FirstOrDefault(b => !b.IsSetupField) ?? throw new InvalidOperationException($"'{qa.Id}' has no fields.");
+            var result = (first.IsocenterPosition, first.ControlPoints.First().GantryAngle);
+            foreach (var b in all) qa.RemoveBeam(b);
+            return result;
+        }
+
+        /// <summary>One 5×5 cm STATIC jaw field per clinical energy (MLC retracted, collimator and couch 0°).</summary>
+        private int AddReferenceFields(ExternalPlanSetup qa, ExternalPlanSetup clinical, double gantry, VVector iso)
+        {
+            double h = ReferenceField.FieldSizeMm / 2;
+            var fields = ReferenceFieldSpecs(clinical);
+            foreach (var f in fields)
+            {
+                var mp = new ExternalBeamMachineParameters(f.Machine, f.Energy, f.DoseRate, ReferenceField.Technique, f.Fluence);
+                var b = qa.AddStaticBeam(mp, new VRect<double>(-h, -h, h, h), 0, gantry, 0, iso);
+                b.Id = f.BeamId;
+                _log($"{qa.Id}: field {f.BeamId}: {f.Machine} {f.EnergyDisplay}, {f.DoseRate} MU/min, technique {ReferenceField.Technique}, 5×5 cm jaws, gantry {gantry:0}°, couch 0°.");
+            }
+            return fields.Count;
         }
 
         /// <summary>
@@ -563,7 +588,8 @@ namespace SrsMcPsqa.Esapi
         /// With several fields the relative weights are evened out too.
         /// </summary>
         private IEnumerable<string> CalculateWithMus(ExternalPlanSetup qa, IReadOnlyDictionary<string, MetersetValue> clinicalMu, string what,
-            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps, bool byPrescription = false)
+            string planId, IProgress<string>? progress, CancellationToken ct, IProgress<QaProgressEvent>? steps, bool byPrescription = false,
+            Action? rebuild = null)
         {
             var beams = qa.Beams.Where(b => !b.IsSetupField).ToList();
             if (beams.Count == 0) throw new InvalidOperationException($"'{planId}' has no fields to calculate.");
@@ -576,7 +602,7 @@ namespace SrsMcPsqa.Esapi
             var notes = new List<string>();
             string model = qa.GetCalculationModel(CalculationType.PhotonVolumeDose);
             int controlPoints = beams.Sum(b => b.ControlPoints.Count());
-            int passes = byPrescription ? 4 : 2;
+            int passes = 4;
             for (int pass = 1; pass <= passes; pass++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -634,10 +660,10 @@ namespace SrsMcPsqa.Esapi
                 {
                     PlanId = planId, Step = "Check MUs", State = ok || pass < passes ? QaStepState.Done : QaStepState.Failed,
                     Detail = ok ? $"equal to {what} (max difference {worst:0.000} MU)"
-                                : pass < passes ? $"off by up to {worst:0.000} MU; correcting the {(byPrescription ? "prescription" : "weights")}" : $"still off by up to {worst:0.000} MU",
+                                : pass < passes ? $"off by up to {worst:0.000} MU; correcting (prescription scaled, fields added again)" : $"still off by up to {worst:0.000} MU",
                     MuResults = diffs.Select(d => new BeamMuResult(d.Id, d.qa, d.clin, MuTolerance)).ToList(),
                 });
-                if (ok && byPrescription) _log($"{planId}: MUs set {(pass == 1 ? "by the preset MUs (fixed-MU calculation)" : $"by scaling the prescription ({pass} passes)")}.");
+                if (ok && (byPrescription || pass > 1)) _log($"{planId}: MUs set {(pass == 1 ? "by the preset MUs (fixed-MU calculation)" : $"by scaling the prescription ({pass} passes)")}.");
                 if (ok)
                 {
                     notes.Add($"Calculated in {sw.Elapsed.TotalMinutes:0.0} min. MUs equal {what} (max difference {worst:0.000} MU): " +
@@ -648,24 +674,25 @@ namespace SrsMcPsqa.Esapi
                     throw new InvalidOperationException($"'{planId}': the calculated MUs don't match {what} after correction: " +
                         string.Join(", ", diffs.Select(d => $"{d.Id} {d.qa:0.00} vs {d.clin:0.00}")) + ".");
                 if (diffs.Any(d => !(d.qa > 0))) throw new InvalidOperationException($"'{planId}': Eclipse gave a field no MU, so it can't be corrected.");
-                if (byPrescription)
+                // Correct: every field's MU is proportional to the dose per fraction, so scale it by the mean target ÷ MU and
+                // even out the fields' relative weights. Eclipse refuses to recalculate a calculated plan whose weights changed
+                // ("Fixed MU calculation is needed but not supported", single static field and 5×5), so the beams are removed
+                // and added again first: the recalculation then starts from fresh beams, like the first pass.
+                var ratio = diffs.ToDictionary(d => d.Id, d => d.clin / d.qa);
+                double factor = ratio.Values.Average();
+                var oldWeights = beams.ToDictionary(b => b.Id, b => b.WeightFactor);
+                var rx = qa.DosePerFraction;
+                qa.SetPrescription(1, new DoseValue(rx.Dose * factor, rx.UnitAsString), qa.TreatmentPercentage);
+                if (rebuild != null)
                 {
-                    // Every field's MU is proportional to the dose per fraction: scale it by the mean target ÷ MU.
-                    var ratio = diffs.ToDictionary(d => d.Id, d => d.clin / d.qa);
-                    double factor = ratio.Values.Average();
-                    if (beams.Count > 1)
-                        foreach (var b in beams) SetWeight(b, b.WeightFactor * ratio[b.Id] / factor); // even out the fields
-                    var rx = qa.DosePerFraction;
-                    qa.SetPrescription(1, new DoseValue(rx.Dose * factor, rx.UnitAsString), qa.TreatmentPercentage);
-                    _log($"{planId}: MUs off by up to {worst:0.000}; dose per fraction {rx.Dose:0.###} → {rx.Dose * factor:0.###} {rx.UnitAsString}" +
-                         (beams.Count > 1 ? ", field weights evened out." : "."));
+                    rebuild();
+                    beams = qa.Beams.Where(b => !b.IsSetupField).ToList();
+                    var missing = oldWeights.Keys.Except(beams.Select(b => b.Id)).ToList();
+                    if (missing.Count > 0) throw new InvalidOperationException($"'{planId}': fields missing after re-adding them: {string.Join(", ", missing)}.");
                 }
-                else
-                {
-                    _log($"{planId}: MUs off by up to {worst:0.000}; correcting weights.");
-                    foreach (var b in beams)
-                        if (b.Meterset.Value > 0) SetWeight(b, b.WeightFactor * clinicalMu[b.Id].Value / b.Meterset.Value);
-                }
+                foreach (var b in beams) SetWeight(b, oldWeights[b.Id] * ratio[b.Id] / factor);
+                _log($"{planId}: MUs off by up to {worst:0.000}; dose per fraction {rx.Dose:0.###} → {rx.Dose * factor:0.###} {rx.UnitAsString}" +
+                     (rebuild != null ? ", fields added again" : "") + (beams.Count > 1 ? ", relative weights evened out." : "."));
             }
             return notes;
         }
@@ -783,7 +810,7 @@ namespace SrsMcPsqa.Esapi
                 QaSteps.Run(steps, planId, "Save", () => SaveIfAuto(app, $"moving the isocentre of '{planId}'"));
 
                 bool reference = tag?.IsReferenceField == true;
-                var messages = (reference ? CalculateReferenceField(qa, planId, progress, ct, steps)
+                var messages = (reference ? CalculateReferenceField(qa, clinical, planId, progress, ct, steps)
                                           : CalculateWithClinicalMus(clinical, qa, planId, progress, ct, steps)).ToList();
                 var dose = QaSteps.Run(steps, planId, "Read calculated dose", () => ExtractQaDose(qa, doseRegion, progress, ct));
                 QaSteps.Run(steps, planId, "Save", () => SaveIfAuto(app, $"recalculating '{planId}'"));
