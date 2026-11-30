@@ -185,14 +185,20 @@ namespace SrsMcPsqa.App.ViewModels
             var built = await Task.Run(() =>
             {
                 var targets = rows.Select(r => r.ToTarget(rxScale)).ToList();
-                var model = new PlanningModel(targets, dose);
-                var reference = best != null && best.Length == targets.Count ? new CoverageReference(best, new bool[targets.Count]) : null;
-                var eval = model.Evaluate(plane, settings, reference);
+                // No PTVs (the 5×5 constancy plan): just the dose on the array, no scoring.
+                PlaneEvaluation? eval = null;
+                if (targets.Count > 0)
+                {
+                    var model = new PlanningModel(targets, dose);
+                    var reference = best != null && best.Length == targets.Count ? new CoverageReference(best, new bool[targets.Count]) : null;
+                    eval = model.Evaluate(plane, settings, reference);
+                }
                 var scene = PlaneRenderBuilder.BuildScene(plane.Orientation, plane.Depth, plane.U, plane.V, dose,
                     rows.Select(r => (r.ToTarget(rxScale), r.Colour)).ToList(), calculated: banner == null, caption, referenceGy);
                 scene.Banner = banner;
                 return (eval, scene);
             });
+            if (built.eval == null) return (built.scene, new List<MetricRowViewModel>(), centre);
             var metrics = built.eval.Targets.Where(t => t.AreaInSquare > 0 || AssignedRows.Any(a => a.Id == t.TargetId))
                 .Select(m => new MetricRowViewModel(m, rows[m.TargetIndex].Brush)).ToList();
             return (built.scene, metrics, centre);
