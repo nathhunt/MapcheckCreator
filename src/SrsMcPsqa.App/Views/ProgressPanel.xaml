@@ -153,23 +153,16 @@
                 <DockPanel DockPanel.Dock="Bottom" LastChildFill="False" Margin="0,12,0,0">
                     <ui:Button DockPanel.Dock="Right" Content="Close" MinWidth="90" Command="{Binding CloseCommand}"
                                Visibility="{Binding IsRunning, Converter={StaticResource InverseBoolToVis}}" Appearance="Primary" />
-                    <ui:Button DockPanel.Dock="Right" Content="Cancel after current plan" Command="{Binding CancelCommand}"
+                    <ui:Button DockPanel.Dock="Right" Content="Cancel" ToolTip="Stops after the current plan" Command="{Binding CancelCommand}"
                                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
                                IsEnabled="{Binding CancelRequested, Converter={StaticResource Not}}" />
                 </DockPanel>
 
                 <!-- Log -->
-                <Expander DockPanel.Dock="Bottom" Header="Details (log)" Margin="0,8,0,0"
+                <Expander DockPanel.Dock="Bottom" Header="Log" Margin="0,8,0,0"
                           IsExpanded="{Binding HasPlans, Mode=OneWay, Converter={StaticResource Not}}">
                     <ListBox ItemsSource="{Binding LogLines}" FontFamily="Consolas" FontSize="11" Height="140" />
                 </Expander>
-
-                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
-                           Visibility="{Binding HasPlans, Converter={StaticResource BoolToVis}}"
-                           Text="Calculation progress comes from Eclipse's messages when it provides them (&quot;Eclipse: 43%&quot;); otherwise it is estimated from earlier calculations on this computer. A calculation can't be interrupted: Cancel stops once the current plan is finished and saved." />
-                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="0,8,0,0"
-                           Visibility="{Binding HasPlans, Converter={StaticResource InverseBoolToVis}}"
-                           Text="Eclipse calculations can't be interrupted: Cancel stops after the current step." />
 
                 <!-- MU check of the latest calculation -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="{Binding HasMu, Converter={StaticResource BoolToVis}}">

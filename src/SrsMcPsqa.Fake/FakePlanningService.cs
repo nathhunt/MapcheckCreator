@@ -449,6 +449,22 @@ namespace SrsMcPsqa.Fake
             }
         }
 
+        public async Task RenameQaPlanAsync(string courseId, string planId, string newPlanId, CancellationToken ct = default)
+        {
+            await Delay(0.2, ct).ConfigureAwait(false);
+            lock (_lock)
+            {
+                var plan = Find(courseId, planId) ?? throw new InvalidOperationException($"QA plan '{courseId}/{planId}' not found.");
+                CheckTag(plan, "it is left untouched");
+                newPlanId = (newPlanId ?? "").Trim();
+                if (newPlanId.Length == 0 || newPlanId.Length > QaPlanNaming.MaxIdLength)
+                    throw new InvalidOperationException($"Plan IDs are 1 to {QaPlanNaming.MaxIdLength} characters.");
+                if (_plansByCourse[courseId].Any(p => p != plan && string.Equals(p.Id, newPlanId, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException($"'{newPlanId}' already exists in course '{courseId}'.");
+                plan.Id = newPlanId;
+            }
+        }
+
         private FakeQaPlan? Find(string courseId, string planId) =>
             _plansByCourse.TryGetValue(courseId, out var list)
                 ? list.FirstOrDefault(p => string.Equals(p.Id, planId, StringComparison.OrdinalIgnoreCase))

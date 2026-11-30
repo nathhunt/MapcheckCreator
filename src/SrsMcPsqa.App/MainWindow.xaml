@@ -71,7 +71,7 @@
         <Border Grid.Row="1" Background="#FFD08A00" Padding="12,4"
                 Visibility="{Binding IsFake, Converter={StaticResource BoolToVis}}">
             <TextBlock Foreground="Black" FontWeight="SemiBold" TextWrapping="Wrap"
-                       Text="DEMO DATA: synthetic patient and simulated Eclipse operations. Nothing is written to Eclipse." />
+                       Text="DEMO: simulated data, nothing written to Eclipse" />
         </Border>
 
         <Grid Grid.Row="2">

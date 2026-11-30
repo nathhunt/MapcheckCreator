@@ -143,12 +143,12 @@ namespace SrsMcPsqa.App.ViewModels
         {
             get
             {
-                if (!Service.SupportsWriting) return "This version reads plans only. Creating QA plans in Eclipse comes in the next version.";
-                if (SettingsError != null) return "Creating is off: the department settings file could not be read, so built-in defaults are in use. Fix the file, then Settings → Reload.";
-                if (Patient == null) return "Open a patient first (step 1).";
-                if (!Patient.CanModify) return "Eclipse doesn't allow changes to this patient yet (the app isn't approved, or the patient is locked). You can still plan.";
-                if (QaCourse == null) return "Choose a QA course in step 1.";
-                if (NeedsTemplateSettings) return "Creating is off: the template phantom (patient and image IDs) isn't set for this installation. Open Settings, enter it and Save.";
+                if (!Service.SupportsWriting) return "Read-only version.";
+                if (SettingsError != null) return "Department settings file unreadable. Fix it, then Settings → Reload.";
+                if (Patient == null) return "Open a patient.";
+                if (!Patient.CanModify) return "Read-only patient (app not approved, or patient locked).";
+                if (QaCourse == null) return "Choose a QA course (step 1).";
+                if (NeedsTemplateSettings) return "Template phantom not set (Settings).";
                 if (CalculationModelBlockedReason is string model) return "Creating is off. " + model;
                 return null;
             }

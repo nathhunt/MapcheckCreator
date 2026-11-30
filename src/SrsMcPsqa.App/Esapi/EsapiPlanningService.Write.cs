@@ -792,6 +792,25 @@ namespace SrsMcPsqa.Esapi
                 };
             });
 
+        // ------------------------------------------------------------------ rename
+        public Task RenameQaPlanAsync(string courseId, string planId, string newPlanId, CancellationToken ct = default) =>
+            _worker.RunAsync($"rename '{planId}'", app =>
+            {
+                RequireModifiable();
+                var clinical = RequireClinicalPlan();
+                var course = RequireCourse(courseId);
+                var plan = RequireTaggedPlan(course, planId, clinical.UID);
+                newPlanId = (newPlanId ?? "").Trim();
+                if (newPlanId.Length == 0 || newPlanId.Length > QaPlanNaming.MaxIdLength)
+                    throw new InvalidOperationException($"Plan IDs are 1 to {QaPlanNaming.MaxIdLength} characters.");
+                if (course.PlanSetups.Any(p => p != plan && string.Equals(p.Id, newPlanId, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException($"'{newPlanId}' already exists in course '{course.Id}'.");
+                plan.Id = newPlanId;
+                SaveIfAuto(app, $"renaming '{planId}' to '{newPlanId}'");
+                _log($"Renamed {course.Id}/{planId} to '{newPlanId}'.");
+                return true;
+            });
+
         // ------------------------------------------------------------------ delete
         public Task DeleteQaPlansAsync(string courseId, IReadOnlyCollection<string> planIds, IProgress<string>? progress = null, CancellationToken ct = default) =>
             _worker.RunAsync($"delete QA plans in '{courseId}'", app =>

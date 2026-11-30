@@ -110,11 +110,11 @@ namespace SrsMcPsqa.App.ViewModels
             get
             {
                 if (!HasReferenceField) return "";
-                string plans = string.Join(" and ", ReferenceOrientations.Select(o =>
-                    $"{ReferenceField.PlanId(Session.Settings.ReferencePlanIdPattern, o, Array.Empty<string>())} (gantry {ReferenceField.GantryAngle(o):0}° on the {o.ShortLabel()}° image)"));
+                string plans = string.Join(", ", ReferenceOrientations.Select(o =>
+                    $"{ReferenceField.PlanId(Session.Settings.ReferencePlanIdPattern, o, Array.Empty<string>())} (G{ReferenceField.GantryAngle(o):0})"));
                 var energies = Session.ClinicalPlan?.Energies ?? Array.Empty<string>();
-                string fields = energies.Count == 0 ? "one field per energy" : string.Join(", ", energies);
-                return $"+ 5×5 constancy field: {plans}; 5 × 5 cm jaws, {fields}, {ReferenceField.MonitorUnits:0} MU each, at the MapCHECK origin (no shift).";
+                string fields = energies.Count == 0 ? "" : string.Join(", ", energies) + ", ";
+                return $"+ 5×5: {plans}; {fields}{ReferenceField.MonitorUnits:0} MU";
             }
         }
         [RelayCommand]
@@ -122,7 +122,7 @@ namespace SrsMcPsqa.App.ViewModels
 
         public string CreateHint => !HasPlanes
             ? "Waiting for the recommendation."
-            : Session.CreateBlockedReason ?? "Creates the plans in Eclipse on the phantom and calculates them with the clinical MUs.";
+            : Session.CreateBlockedReason ?? "";
 
         private void NotifyCreateState()
         {
@@ -218,7 +218,7 @@ namespace SrsMcPsqa.App.ViewModels
             if (result == null) { ResultSummary = "Recommendation failed."; return; }
             _model = model; _rows = rows; _analysis = result.Item1;
             Apply(result.Item2, resetConstraints: true);
-            ResultSummary = $"{result.Item2.Planes.Count} QA plan(s) needed for {rows.Count} PTV(s). Based on the clinical dose (before QA calculation).";
+            ResultSummary = $"{result.Item2.Planes.Count} QA plan(s) for {rows.Count} PTV(s).";
             LogPlanes("Recommended");
             OptionsChanged = false;
         }
@@ -383,7 +383,7 @@ namespace SrsMcPsqa.App.ViewModels
                 !double.TryParse(p.IsoY, NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
                 !double.TryParse(p.IsoZ, NumberStyles.Float, CultureInfo.InvariantCulture, out var z))
             {
-                Session.Dialogs.ShowInfo("QA isocentre", "Enter the isocentre position as three numbers in mm (use a decimal point).");
+                Session.Dialogs.ShowInfo("QA isocentre", "Enter three numbers in mm.");
                 return;
             }
             // Iso relative to the MapCHECK origin = clinical iso − array centre.
@@ -467,14 +467,14 @@ namespace SrsMcPsqa.App.ViewModels
             var settings = Session.Settings;
             if (!settings.HasTemplate && !Shell.IsFake)
             {
-                Session.Dialogs.ShowInfo("Phantom not configured", "Set the template phantom patient, study and image IDs in Settings first.");
+                Session.Dialogs.ShowInfo("Phantom not configured", "Set the template phantom in Settings.");
                 return;
             }
             var planes = Planes.ToList();
             var list = string.Join(Environment.NewLine, planes.Select(p => $"  Plan {p.Number}: {p.OrientationText}, {p.DepthText}, PTVs: {string.Join(", ", p.AssignedIndices.Select(k => _rows[k].Id))}"));
             var clearanceWarnings = planes.Select(p => p.Clearance.WarningLine($"Plan {p.Number}")).Where(w => w != null).ToList();
             if (clearanceWarnings.Count > 0)
-                list += $"{Environment.NewLine}{Environment.NewLine}Couch clearance warnings (plans are still created; check before measuring):{Environment.NewLine}" + string.Join(Environment.NewLine, clearanceWarnings);
+                list += $"{Environment.NewLine}{Environment.NewLine}Couch clearance:{Environment.NewLine}" + string.Join(Environment.NewLine, clearanceWarnings);
             var refOrients = ReferenceOrientations;
             if (refOrients.Count > 0) list += Environment.NewLine + Environment.NewLine + ReferenceFieldText.TrimStart('+', ' ');
             if (!Session.Dialogs.Confirm("Create QA plans",
@@ -581,7 +581,7 @@ namespace SrsMcPsqa.App.ViewModels
         {
             foreach (var r in Session.Ptvs) r.Include = !alreadyCoveredIds.Contains(r.Id);
             Clear();
-            ResultSummary = "PTVs not yet on a QA plan are pre-selected (change them on the PTVs screen). Click Recommend.";
+            ResultSummary = "PTVs not yet on a QA plan are selected.";
         }
     }
 }

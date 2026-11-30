@@ -82,7 +82,7 @@ namespace SrsMcPsqa.App.ViewModels
         {
             if (!settings.IsConfigured)
             {
-                Set("NotConfigured", "Couch clearance not checked: enter the MapCHECK origin height above the couch in Settings.", "", "", null);
+                Set("NotConfigured", "Clearance not checked (set the phantom height in Settings).", "", "", null);
                 return false;
             }
             if (beams.Count == 0) { Set("NotConfigured", "Couch clearance not checked: no beam angles.", "", "", null); return false; }
@@ -108,7 +108,7 @@ namespace SrsMcPsqa.App.ViewModels
             string details = string.Join(Environment.NewLine, result.Beams.Select(b => (b.Level == ClearanceLevel.Clear ? "✓ " : b.Level == ClearanceLevel.Warning ? "⚠ " : "✗ ") + b.Describe()));
             string sugText = suggestion == null
                 ? (result.Level == ClearanceLevel.Clear ? "" : string.Format(CultureInfo.InvariantCulture,
-                    "No lateral phantom offset within ±{0:0} mm improves this; consider another array position.", settings.MaxLateralOffsetMm))
+                    "No lateral offset within ±{0:0} mm helps.", settings.MaxLateralOffsetMm))
                 : (suggestion.Clears ? "Suggestion: " : "Best within the limit: ") + suggestion.Describe() + " at measurement → " +
                   CollisionResult.FormatClearance(suggestion.Result.MinClearanceMm) +
                   (suggestion.Clears ? "." : string.Format(CultureInfo.InvariantCulture, " (still below {0:0.0} cm).", settings.WarningMm / 10));

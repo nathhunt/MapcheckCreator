@@ -17,11 +17,7 @@
         </Grid.RowDefinitions>
 
         <!-- ============================== header ============================== -->
-        <StackPanel Grid.Row="0" Margin="20,12,20,8">
-            <TextBlock Style="{StaticResource PageTitle}" Margin="0,0,0,4" Text="4 · Review &amp; fine-tune" />
-            <TextBlock Style="{StaticResource Hint}" FontSize="13" TextWrapping="Wrap"
-                       Text="Check each QA plan's calculated dose on the array. Optional: check for a better array position, choose what to do for each plan, then recalculate." />
-        </StackPanel>
+        <TextBlock Grid.Row="0" Margin="20,12,20,8" Style="{StaticResource PageTitle}" Text="4 · Review &amp; fine-tune" />
 
         <!-- ============================== body ============================== -->
         <Grid Grid.Row="1" Margin="20,0,20,8">
@@ -39,8 +35,8 @@
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                     <ui:Button HorizontalAlignment="Stretch" Margin="0,0,0,6" Content="Find existing QA plans" Icon="{ui:SymbolIcon Search24}"
                                Command="{Binding FindExistingPlansCommand}" ToolTip="Load QA plans made earlier for this clinical plan" />
-                    <ui:Button HorizontalAlignment="Stretch" Content="Add more QA plans" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddNewCommand}"
-                               ToolTip="Plan more QA plans, e.g. for PTVs not yet on any plan" />
+                    <ui:Button HorizontalAlignment="Stretch" Content="Add QA plans" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddNewCommand}"
+                               ToolTip="For PTVs not yet on a QA plan" />
                     <UniformGrid Columns="2" Margin="0,6,0,0">
                         <ui:Button Margin="0,0,3,0" HorizontalAlignment="Stretch" Content="Delete plan" Icon="{ui:SymbolIcon Delete24}"
                                    Command="{Binding DeleteSelectedCommand}" IsEnabled="{Binding HasSelection}"
@@ -106,12 +102,12 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="False">
-                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center" Text="QA dose on the array (one fraction)"
+                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center" Text="Dose on the array (1 fraction)"
                                Visibility="{Binding CanPreview, Converter={StaticResource InverseBoolToVis}}" />
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Visibility="{Binding CanPreview, Converter={StaticResource BoolToVis}}"
-                                ToolTip="Preview of the chosen move: the calculated dose stays where it is on the patient and the array moves. Approximate until recalculated.">
-                        <RadioButton GroupName="{Binding PlanId, StringFormat='view-{0}'}" MinWidth="0" Margin="0,0,16,0" Content="Calculated (now)" IsChecked="{Binding ShowCurrent}" />
-                        <RadioButton GroupName="{Binding PlanId, StringFormat='view-{0}'}" MinWidth="0" Content="After the move (preview)" IsChecked="{Binding ShowPreview}" />
+                                ToolTip="Preview: approximate until recalculated">
+                        <RadioButton GroupName="{Binding PlanId, StringFormat='view-{0}'}" MinWidth="0" Margin="0,0,16,0" Content="Now" IsChecked="{Binding ShowCurrent}" />
+                        <RadioButton GroupName="{Binding PlanId, StringFormat='view-{0}'}" MinWidth="0" Content="After move (preview)" IsChecked="{Binding ShowPreview}" />
                     </StackPanel>
                     <CheckBox DockPanel.Dock="Right" Content="Show diodes" IsChecked="{Binding ShowDiodes}" />
                 </DockPanel>
@@ -149,9 +145,15 @@
             <!-- right: fine-tune the selected plan -->
             <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto">
                 <StackPanel DataContext="{Binding SelectedQaPlan}" Visibility="{Binding Converter={StaticResource BoolToVis}}">
-                    <TextBlock Style="{StaticResource Section}" Text="{Binding PanelTitle}" />
-                    <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="{Binding PanelHint}"
-                               Visibility="{Binding IsQaPlan, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Style="{StaticResource Section}" Text="{Binding Header}" />
+                    <!-- rename the plan in Eclipse -->
+                    <DockPanel Margin="0,0,0,4">
+                        <ui:Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Rename" Icon="{ui:SymbolIcon Rename24}"
+                                   Command="{Binding DataContext.RenameSelectedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                   IsEnabled="{Binding CanRename}" />
+                        <ui:TextBox Text="{Binding NewPlanId, UpdateSourceTrigger=PropertyChanged}" MaxLength="13" IsEnabled="{Binding CanChange}"
+                                    PlaceholderText="Plan ID" ToolTip="Plan ID in Eclipse (13 characters at most)" />
+                    </DockPanel>
                     <TextBlock Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap" Text="{Binding ReferenceText}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                Visibility="{Binding IsReferenceField, Converter={StaticResource BoolToVis}}" />
 
@@ -173,13 +175,11 @@
                                         Visibility="{Binding CanPreview, Converter={StaticResource BoolToVis}}" />
                     <views:ClearancePanel Margin="0,6,0,0" DataContext="{Binding PreviewClearance}"
                                           Visibility="{Binding DataContext.CanPreview, RelativeSource={RelativeSource AncestorType=StackPanel}, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock FontSize="11" Margin="0,4,0,0" Text="{Binding Iterations, StringFormat='Fine-tune iterations applied: {0}'}"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                    <!-- step 1 -->
-                    <TextBlock Style="{StaticResource Label}" Margin="0,12,0,4" Text="1 · Look for a better array position" />
+                    <!-- fine-tune -->
+                    <TextBlock Style="{StaticResource Label}" Margin="0,12,0,4" Text="Fine-tune (optional)" />
                     <ui:Button HorizontalAlignment="Stretch" Icon="{ui:SymbolIcon Sparkle24}"
-                               Content="Check this plan" Appearance="{Binding HasFineTune, Converter={StaticResource SecondaryIfTrue}}"
+                               Content="Find a better position" Appearance="{Binding HasFineTune, Converter={StaticResource SecondaryIfTrue}}"
                                Command="{Binding DataContext.CheckSelectedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
                         <ui:Button.IsEnabled>
                             <MultiBinding Converter="{StaticResource AllTrue}">
@@ -205,14 +205,13 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Label}" Margin="0,12,0,4" Text="2 · Choose what to do" />
-                        <RadioButton Content="Use the suggested move" IsChecked="{Binding UseSuggested}" IsEnabled="{Binding HasSuggestion}" Margin="0,2" />
-                        <RadioButton Content="Enter my own move from the current position" IsChecked="{Binding UseCustom}" Margin="0,2" />
+                        <RadioButton Margin="0,10,0,2" Content="Use suggested move" IsChecked="{Binding UseSuggested}" IsEnabled="{Binding HasSuggestion}" />
+                        <RadioButton Content="Enter a move" IsChecked="{Binding UseCustom}" Margin="0,2" />
                         <Grid Margin="26,2,0,4" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
-                            <TextBlock Grid.ColumnSpan="2" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,2" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       Text="How far to move the array from where it is now, in mm (in patient directions). The view shows a preview." />
+                            <TextBlock Grid.ColumnSpan="2" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Text="Array move from now (mm)" />
                             <TextBlock Grid.Row="1" VerticalAlignment="Center" Margin="0,0,6,0" Text="+L / −R" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             <ui:TextBox Grid.Row="1" Grid.Column="1" Margin="0,2" Text="{Binding CustomX, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Grid.Row="2" VerticalAlignment="Center" Margin="0,0,6,0" Text="+P / −A" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -220,12 +219,8 @@
                             <TextBlock Grid.Row="3" VerticalAlignment="Center" Margin="0,0,6,0" Text="+S / −I" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             <ui:TextBox Grid.Row="3" Grid.Column="1" Margin="0,2" Text="{Binding CustomZ, UpdateSourceTrigger=PropertyChanged}" />
                         </Grid>
-                        <RadioButton Content="Keep the current position" IsChecked="{Binding KeepCurrent}" Margin="0,2" />
+                        <RadioButton Content="Keep position" IsChecked="{Binding KeepCurrent}" Margin="0,2" />
                         <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding ResultText}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-
-                        <TextBlock Style="{StaticResource Label}" Margin="0,12,0,4" Text="3 · Recalculate" />
-                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                   Text="Use the button at the bottom right. It moves every plan set to move and recalculates them together." />
                     </StackPanel>
                     </StackPanel>
                 </StackPanel>
@@ -239,7 +234,7 @@
                            Content="{Binding ApplyButtonText}" Command="{Binding ApplyCommand}"
                            Visibility="{Binding HasPending, Converter={StaticResource BoolToVis}}" />
                 <ui:Button DockPanel.Dock="Right" Margin="0,0,8,0" Icon="{ui:SymbolIcon Sparkle24}"
-                           Content="Check all plans for better positions" Command="{Binding CheckAllCommand}"
+                           Content="Fine-tune all" Command="{Binding CheckAllCommand}"
                            Appearance="{Binding HasPending, Converter={StaticResource SecondaryIfTrue}}" />
                 <ui:ProgressRing DockPanel.Dock="Right" Margin="0,0,10,0" Width="16" Height="16" IsIndeterminate="True"
                                  Visibility="{Binding IsChecking, Converter={StaticResource BoolToVis}}" />

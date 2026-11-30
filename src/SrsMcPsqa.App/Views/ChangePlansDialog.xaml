@@ -21,7 +21,7 @@
         <DockPanel Grid.Row="1" Margin="20,4,20,12">
             <StackPanel DockPanel.Dock="Top">
                 <TextBlock Style="{StaticResource Body}"
-                           Text="Choose how many QA plans you want, the orientation of each, and which PTVs a plan must include. The app then finds the best array positions within these choices. PTVs you don't tick are placed wherever they fit best." />
+                           Text="Unticked PTVs go wherever they fit best." />
                 <StackPanel Orientation="Horizontal" Margin="0,14,0,6">
                     <TextBlock VerticalAlignment="Center" Text="Number of QA plans" Margin="0,0,12,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                     <ui:TextBox Width="70" Text="{Binding NumberOfPlans, UpdateSourceTrigger=PropertyChanged}" />
@@ -59,7 +59,7 @@
 
         <Border Grid.Row="2" Padding="20,12" Background="{DynamicResource ControlFillColorDefaultBrush}">
             <DockPanel LastChildFill="False">
-                <ui:Button DockPanel.Dock="Left" Content="Clear all ticks" Command="{Binding ClearAssignmentsCommand}" />
+                <ui:Button DockPanel.Dock="Left" Content="Clear ticks" Command="{Binding ClearAssignmentsCommand}" />
                 <ui:Button DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="90" Content="Cancel" IsCancel="True" />
                 <ui:Button DockPanel.Dock="Right" Content="Find best positions" Appearance="Primary" IsDefault="True" Click="Ok_Click" />
             </DockPanel>

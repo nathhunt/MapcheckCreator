@@ -27,6 +27,7 @@ namespace SrsMcPsqa.App.ViewModels
         {
             _session = session;
             _result = result;
+            _newPlanId = result.PlanId;
             Phantom = phantom;
             AssignedRows = assigned;
             Rows = rows;
@@ -50,14 +51,14 @@ namespace SrsMcPsqa.App.ViewModels
         /// <summary>QA beams no longer match the clinical plan (flag only).</summary>
         [ObservableProperty] [NotifyPropertyChangedFor(nameof(OriginText))] private bool _isOutOfDate;
         /// <summary>In a completed course: shown, not changed.</summary>
-        [ObservableProperty] [NotifyPropertyChangedFor(nameof(OriginText), nameof(CanChange))] private bool _isReadOnly;
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(OriginText), nameof(CanChange), nameof(CanRename))] private bool _isReadOnly;
         [ObservableProperty] private string _notes = "";
         public bool CanChange => !IsReadOnly;
         public string OriginText => string.Join(" · ", new[]
         {
             IsFromEarlierSession ? "From an earlier session" : null,
             IsReadOnly ? "completed course: read-only" : null,
-            IsOutOfDate ? "OUT OF DATE: beams/MUs differ from the clinical plan" : null,
+            IsOutOfDate ? "OUT OF DATE" : null,
         }.Where(t => t != null));
 
         /// <summary>Fine-tune suggestion for this plan (null until checked).</summary>
@@ -95,16 +96,26 @@ namespace SrsMcPsqa.App.ViewModels
         public string PlanId => Result.PlanId;
         public string CourseId => Result.CourseId;
 
+        /// <summary>Plan ID being typed in the rename box (applied by Rename).</summary>
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanRename))] private string _newPlanId = "";
+        public bool CanRename => CanChange && NewPlanId.Trim().Length > 0 && NewPlanId.Trim() != PlanId;
+        partial void OnResultChanged(QaPlanResult value) => NewPlanId = value.PlanId;
+
+        /// <summary>After Eclipse renamed the plan.</summary>
+        public void ApplyRename(string newId)
+        {
+            Result.PlanId = newId;
+            NewPlanId = newId;
+            foreach (var p in new[] { nameof(PlanId), nameof(Header), nameof(PanelTitle), nameof(CanRename) }) OnPropertyChanged(p);
+        }
+
         /// <summary>The 5×5 constancy field plan: dose on the array only (no PTVs, shift, clearance or fine-tune).</summary>
         public bool IsReferenceField => Result.IsReferenceField;
         public bool IsQaPlan => !IsReferenceField;
         public string ReferenceText => IsReferenceField
-            ? $"5×5 constancy field at the MapCHECK origin (no shift): gantry {ReferenceField.GantryAngle(Orientation):0}°, couch 0°, " +
-              $"5 × 5 cm jaws, {ReferenceField.MonitorUnits:0} MU per energy. Nothing to fine-tune; measure it with each PSQA."
+            ? $"5 × 5 cm, {ReferenceField.MonitorUnits:0} MU per energy, gantry {ReferenceField.GantryAngle(Orientation):0}°, at the origin."
             : "";
         public string PanelTitle => IsReferenceField ? Header : "Fine-tune " + Header;
-        public string PanelHint => IsReferenceField ? ""
-            : "Optional. Predictions shift the calculated dose, so they are approximate; the plan is recalculated when you apply.";
         public ArrayOrientation Orientation => Result.Orientation;
         public Vec3 Isocentre => Result.Isocentre;
         public Vec3 ClinicalIso => _session.ClinicalPlan!.Isocentre;
@@ -143,8 +154,8 @@ namespace SrsMcPsqa.App.ViewModels
         public bool CanPreview => FineTune?.WillMove == true;
         public bool ShowingPreview => ShowPreview && CanPreview && _preview != null;
         public string MetricsCaption => IsReferenceField ? "" : ShowingPreview
-            ? "Predicted after the move (approximate: the calculated dose kept in place on the patient, array moved). Rx per fraction."
-            : "PTVs on this plan, calculated. Rx is per fraction, to match the one-fraction QA dose.";
+            ? "Preview after the move (approximate). Rx per fraction."
+            : "Rx per fraction.";
 
         partial void OnShowPreviewChanged(bool value) => ApplyDisplay();
 
@@ -218,7 +229,7 @@ namespace SrsMcPsqa.App.ViewModels
                 var centre = IsoGeometry.ArrayCentreInPatient(Phantom.UserOrigin, ClinicalIso, iso.Value);
                 var view = await BuildViewAsync(centre,
                     $"{PlanId} · {Orientation.Label()} · after moving the array {FineTune!.ChosenMoveShort}",
-                    "PREVIEW (approximate: calculated dose, array moved; recalculate for the exact dose)");
+                    "PREVIEW (approximate)");
                 if (version != _previewVersion) return; // a newer change is being built
                 _preview = view;
             }
@@ -338,8 +349,8 @@ namespace SrsMcPsqa.App.ViewModels
         public string SuggestionHeadline => HasSuggestion
             ? "Suggested: move the array from its current position " + ShiftLabels.Describe(SuggestedMove)
             : Proposal.Improves
-                ? string.Format(CultureInfo.InvariantCulture, "No worthwhile change: the better position found is less than {0:0.#} mm away on every axis.", Threshold)
-                : "No better position found. The current position is the best the search found.";
+                ? string.Format(CultureInfo.InvariantCulture, "No worthwhile change (< {0:0.#} mm on every axis).", Threshold)
+                : "Current position is best.";
 
         /// <summary>Predicted change per PTV, one line each.</summary>
         public IReadOnlyList<string> PredictedLines => Proposal.Predicted.Targets.Zip(Proposal.Current.Targets, (p, c) =>
@@ -431,8 +442,8 @@ namespace SrsMcPsqa.App.ViewModels
 
         public string FooterHint => QaPlans.Count == 0 ? "No QA plans yet."
             : HasPending ? $"{PendingCount} plan(s) will be moved: " + string.Join(", ", PendingPlans.Select(p => p.PlanId)) + ". Plans set to 'Keep' stay as they are."
-            : AnyChecked ? "No moves chosen. Select a plan to review its suggestion, or check again."
-            : "Optional: check whether moving the array would measure the PTVs better.";
+            : AnyChecked ? ""
+            : "";
 
         private void NotifyFooter()
         {
@@ -491,11 +502,11 @@ namespace SrsMcPsqa.App.ViewModels
                 if (error != null) { SelectedQaPlan = p; Session.Dialogs.ShowInfo("Check the array move", error); return; }
                 if (iso != null && (iso.Value - p.Isocentre).Length > 1e-6) moves.Add((p, iso.Value));
             }
-            if (moves.Count == 0) { Session.Dialogs.ShowInfo("Nothing to apply", "No plan is set to move. Choose 'Use the suggested move' or 'Enter my own move' for a plan first."); return; }
+            if (moves.Count == 0) { Session.Dialogs.ShowInfo("Nothing to apply", "No plan is set to move."); return; }
             var list = string.Join(Environment.NewLine, moves.Select(m => $"  {m.Plan.PlanId}: array {m.Plan.FineTune!.ChosenMoveShort}"));
             var clearanceWarnings = moves.Select(m => m.Plan.PreviewClearance.WarningLine(m.Plan.PlanId)).Where(w => w != null).ToList();
             if (clearanceWarnings.Count > 0)
-                list += $"{Environment.NewLine}{Environment.NewLine}Couch clearance warnings after the move (not blocking):{Environment.NewLine}" + string.Join(Environment.NewLine, clearanceWarnings);
+                list += $"{Environment.NewLine}{Environment.NewLine}Couch clearance after the move:{Environment.NewLine}" + string.Join(Environment.NewLine, clearanceWarnings);
             if (!Session.Dialogs.Confirm("Move isocentres",
                     $"Move the isocentre and recalculate {moves.Count} QA plan(s)?{Environment.NewLine}{Environment.NewLine}{list}", "Move and recalculate")) return;
 
@@ -575,7 +586,7 @@ namespace SrsMcPsqa.App.ViewModels
             var plan = SelectedQaPlan;
             if (plan == null || plan.IsReadOnly) return;
             if (Session.CalculationModelBlockedReason is string why) { Session.Dialogs.ShowInfo("Can't recalculate QA plans", why); return; }
-            if (!Session.Dialogs.Confirm("Recalculate", $"Recalculate {plan.PlanId} at its current isocentre with the clinical MUs?", "Recalculate")) return;
+            if (!Session.Dialogs.Confirm("Recalculate", $"Recalculate {plan.PlanId}?", "Recalculate")) return;
             await Shell.RunAsync($"Recalculating {plan.PlanId}", async (pr, ct) =>
             {
                 pr.ExpectPlans(new[] { (plan.PlanId, "recalculate") });
@@ -590,6 +601,26 @@ namespace SrsMcPsqa.App.ViewModels
         }
 
         [RelayCommand]
+        private async Task RenameSelectedAsync()
+        {
+            var plan = SelectedQaPlan;
+            if (plan == null || !plan.CanRename) return;
+            string oldId = plan.PlanId, newId = plan.NewPlanId.Trim();
+            if (newId.Length > Core.Models.QaPlanNaming.MaxIdLength)
+            {
+                Session.Dialogs.ShowInfo("Rename", $"{Core.Models.QaPlanNaming.MaxIdLength} characters at most.");
+                return;
+            }
+            bool ok = await Shell.RunAsync($"Renaming {oldId}", async (pr, ct) =>
+            {
+                pr.BeginStep($"{oldId} → {newId}");
+                await Session.Service.RenameQaPlanAsync(plan.CourseId, oldId, newId, ct);
+            });
+            if (ok) { plan.ApplyRename(newId); Infrastructure.Log.Info($"Renamed {plan.CourseId}/{oldId} to {newId}."); }
+            else plan.NewPlanId = oldId;
+        }
+
+        [RelayCommand]
         private Task DeleteSelectedAsync() => SelectedQaPlan == null || SelectedQaPlan.IsReadOnly ? Task.CompletedTask : DeleteAsync(new List<QaPlanViewModel> { SelectedQaPlan });
 
         [RelayCommand]
@@ -599,7 +630,7 @@ namespace SrsMcPsqa.App.ViewModels
         {
             if (plans.Count == 0) return;
             if (!Session.Dialogs.Confirm("Delete QA plans",
-                    $"Delete {plans.Count} QA plan(s) from Eclipse?\n\n{string.Join("\n", plans.Select(p => "  " + p.PlanId))}\n\nOnly plans created by this app (tagged) can be deleted. Phantom images are kept.",
+                    $"Delete {plans.Count} QA plan(s) from Eclipse?\n\n{string.Join("\n", plans.Select(p => "  " + p.PlanId))}",
                     "Delete", danger: true))
                 return;
             Infrastructure.Log.Info("Deleting QA plans: " + string.Join(", ", plans.Select(p => $"{p.CourseId}/{p.PlanId}")));
