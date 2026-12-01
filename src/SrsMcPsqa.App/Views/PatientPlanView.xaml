@@ -17,7 +17,7 @@
         <TextBlock Grid.Row="0" Margin="24,12,24,8" Style="{StaticResource PageTitle}" Text="1 · Patient &amp; plan" />
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,0,24,12" MaxWidth="760" HorizontalAlignment="Left">
+            <StackPanel Margin="24,0,24,12" Width="680" HorizontalAlignment="Left">
 
                 <ui:Card Margin="0,0,0,12">
                     <StackPanel>
@@ -27,7 +27,7 @@
                                        Command="{Binding OpenPatientCommand}" />
                             <ui:TextBox Text="{Binding PatientId, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Patient ID" />
                         </DockPanel>
-                        <TextBlock Style="{StaticResource Body}" Margin="0,8,0,0" Text="{Binding PatientText}" />
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="{Binding PatientText}" />
                         <Border Margin="0,10,0,0" Padding="12,8" CornerRadius="6" Background="#22D08A00"
                                 Visibility="{Binding ModifyError, Converter={StaticResource BoolToVis}}">
                             <DockPanel>
@@ -62,7 +62,7 @@
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" Margin="0,2">
                                         <Ellipse Width="10" Height="10" Margin="0,0,8,0" Fill="{Binding Severity, Converter={StaticResource StatusBrush}}" />
-                                        <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" MaxWidth="680" Text="{Binding Text}" />
+                                        <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" MaxWidth="600" Text="{Binding Text}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
