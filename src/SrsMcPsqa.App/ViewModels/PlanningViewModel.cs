@@ -100,22 +100,28 @@ namespace SrsMcPsqa.App.ViewModels
         public string CreateButtonText => (Planes.Count == 1 ? "Create 1 QA plan" : $"Create {Planes.Count} QA plans") +
             (ReferenceOrientations.Count == 0 ? "" : ReferenceOrientations.Count == 1 ? " + 5×5" : $" + {ReferenceOrientations.Count} × 5×5");
 
-        /// <summary>Orientations that get a 5×5 constancy field plan (Settings; one per orientation of the QA plans).</summary>
-        public IReadOnlyList<ArrayOrientation> ReferenceOrientations => Session.Settings.CreateReferenceFieldPlan && Planes.Count > 0
+        /// <summary>Orientations that could get a 5×5 constancy plan (Settings on; one per orientation of the QA plans).</summary>
+        public IReadOnlyList<ArrayOrientation> ReferenceCandidates => Session.Settings.CreateReferenceFieldPlan && Planes.Count > 0
             ? ReferenceField.Orientations(Planes.Select(p => p.Orientation)) : Array.Empty<ArrayOrientation>();
-        public bool HasReferenceField => ReferenceOrientations.Count > 0;
+        /// <summary>Orientations that get a 5×5 plan in this run (the CONSTANCY tick box).</summary>
+        public IReadOnlyList<ArrayOrientation> ReferenceOrientations => IncludeReferenceField ? ReferenceCandidates : Array.Empty<ArrayOrientation>();
+        /// <summary>Show the CONSTANCY section.</summary>
+        public bool HasReferenceField => ReferenceCandidates.Count > 0;
 
-        /// <summary>What the 5×5 constancy plan(s) will be (shown under the plan list and in the confirmation).</summary>
-        public string ReferenceFieldText
+        /// <summary>Create the 5×5 plans in this run (default on; the department setting decides whether they're offered).</summary>
+        [ObservableProperty] private bool _includeReferenceField = true;
+        partial void OnIncludeReferenceFieldChanged(bool value) => NotifyCreateState();
+
+        /// <summary>Cards in the CONSTANCY section, one per orientation.</summary>
+        public IReadOnlyList<ReferenceCard> ReferenceCards
         {
             get
             {
-                if (!HasReferenceField) return "";
-                string plans = string.Join(", ", ReferenceOrientations.Select(o =>
-                    $"{ReferenceField.PlanId(Session.Settings.ReferencePlanIdPattern, o, Array.Empty<string>())} (G{ReferenceField.GantryAngle(o):0})"));
                 var energies = Session.ClinicalPlan?.Energies ?? Array.Empty<string>();
-                string fields = energies.Count == 0 ? "" : string.Join(", ", energies) + ", ";
-                return $"+ 5×5: {plans}; {fields}{ReferenceField.MonitorUnits:0} MU";
+                string fields = energies.Count == 0 ? "" : string.Join(", ", energies) + " · ";
+                return ReferenceCandidates.Select(o => new ReferenceCard(
+                    ReferenceField.PlanId(Session.Settings.ReferencePlanIdPattern, o, Array.Empty<string>()),
+                    $"G{ReferenceField.GantryAngle(o):0}° · {fields}{ReferenceField.MonitorUnits:0} MU")).ToList();
             }
         }
         [RelayCommand]
@@ -129,9 +135,10 @@ namespace SrsMcPsqa.App.ViewModels
         {
             OnPropertyChanged(nameof(CanCreate));
             OnPropertyChanged(nameof(CreateButtonText));
+            OnPropertyChanged(nameof(ReferenceCandidates));
             OnPropertyChanged(nameof(ReferenceOrientations));
             OnPropertyChanged(nameof(HasReferenceField));
-            OnPropertyChanged(nameof(ReferenceFieldText));
+            OnPropertyChanged(nameof(ReferenceCards));
             OnPropertyChanged(nameof(CreateHint));
         }
 

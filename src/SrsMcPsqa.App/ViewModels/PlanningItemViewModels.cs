@@ -208,4 +208,12 @@ namespace SrsMcPsqa.App.ViewModels
 
         [ObservableProperty] private Choice<ArrayOrientation?> _orientation;
     }
+
+    /// <summary>A 5×5 constancy plan card on the planning page (ID and one detail line).</summary>
+    public sealed class ReferenceCard
+    {
+        public ReferenceCard(string id, string detail) { Id = id; Detail = detail; }
+        public string Id { get; }
+        public string Detail { get; }
+    }
 }

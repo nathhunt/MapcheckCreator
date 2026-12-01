@@ -37,13 +37,17 @@ Start it from Eclipse with the clinical plan open: **Tools → Scripts → SrsMc
 - **5×5 constancy field plan** (Settings, on by default): with the QA plans, the app also creates one plan per array
   orientation used, `MC_5x5_0` and/or `MC_5x5_270` (a letter is added if the ID is taken). Each has a 5 × 5 cm jaw field
   (MLC retracted, collimator 0°, couch 0°) per energy of the clinical plan, 100 MU each at the clinical dose rate, with
-  the isocentre at the MapCHECK origin (no shift). Gantry 0° on the 0° image, 90° on the 270° image. The line under the
-  plan list and the Create button show it. Its position is fixed, so there's no shift and no couch clearance check.
+  the isocentre at the MapCHECK origin (no shift). Gantry 0° on the 0° image, 90° on the 270° image. They're listed under
+  **CONSTANCY** below the QA plans (dashed cards); untick it to skip them for this run. Their position is fixed, so there's no
+  shift and no couch clearance check.
 
 ## 4 · Review & fine-tune
 
 - Each QA plan's calculated dose on the array (one fraction; Rx per fraction). Eclipse's calculation warnings are
   shown in amber.
+- **Plan list symbols**: ✓/✗ calculation · ● couch clearance (green, amber, red) · move: amber ✥ = move pending (the new
+  shift is shown in amber), grey ✥ = better position found but not used, green ◎ = already at the best position; no symbol =
+  not checked yet. 5×5 plans have a dashed outline and a 5×5 tag.
 - **Rename**: edit the plan ID at the top of the right panel and click **Rename** (13 characters at most; renamed in Eclipse).
 - **Fine-tune** (optional), per plan: **Find a better position** → choose **Use suggested move**, **Enter a move** or
   **Keep position** → the view shows a **preview** (approximate) and the shift and clearance after the move →

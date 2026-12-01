@@ -64,11 +64,32 @@ namespace SrsMcPsqa.App.ViewModels
         }.Where(t => t != null));
 
         /// <summary>Fine-tune suggestion for this plan (null until checked).</summary>
-        [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasFineTune), nameof(FineTuneBadge))] private FineTuneRowViewModel? _fineTune;
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasFineTune), nameof(FineTuneBadge), nameof(MoveState), nameof(MoveSymbol),
+            nameof(MoveBrush), nameof(MoveTooltip), nameof(HasMoveSymbol))] private FineTuneRowViewModel? _fineTune;
+
+        /// <summary>Fine-tune state for the plan list symbol: None (not checked), Pending (move chosen), Available (better position found, not used), Best.</summary>
+        public string MoveState => FineTune == null ? "None" : FineTune.WillMove ? "Pending" : FineTune.HasSuggestion ? "Available" : "Best";
+        public bool HasMoveSymbol => MoveState != "None";
+        public SymbolRegular MoveSymbol => MoveState == "Best" ? SymbolRegular.Target24 : SymbolRegular.ArrowMove24;
+        public System.Windows.Media.Brush MoveBrush => MoveState switch
+        {
+            "Pending" => Infrastructure.StatusBrushConverter.Caution,
+            "Best" => Infrastructure.StatusBrushConverter.Good,
+            _ => GreyBrush,
+        };
+        public string MoveTooltip => MoveState switch
+        {
+            "Pending" => "Move pending: " + FineTune!.ChosenMoveShort,
+            "Available" => "Better position found, not used",
+            "Best" => "Already at the best position",
+            _ => "",
+        };
+        private static readonly System.Windows.Media.Brush GreyBrush = Frozen(System.Windows.Media.Color.FromRgb(0x8A, 0x8A, 0x8A));
+        private static System.Windows.Media.Brush Frozen(System.Windows.Media.Color c) { var b = new System.Windows.Media.SolidColorBrush(c); b.Freeze(); return b; }
         public bool HasFineTune => FineTune != null;
 
         /// <summary>Short fine-tune state for the plan list.</summary>
-        public string FineTuneBadge => FineTune?.WillMove == true ? "→ move " + FineTune.ChosenMoveShort
+        public string FineTuneBadge => FineTune?.WillMove == true ? "→ " + FineTune.ChosenMoveShort
             : Iterations > 0 ? $"fine-tuned ×{Iterations}" : "";
 
         /// <summary>Compact shift for the plan list ("at origin" for the 5×5).</summary>
@@ -77,7 +98,12 @@ namespace SrsMcPsqa.App.ViewModels
 
         partial void OnIterationsChanged(int value) => OnPropertyChanged(nameof(FineTuneBadge));
         partial void OnFineTuneChanged(FineTuneRowViewModel? value) { ShowPreview = true; _ = UpdatePreviewAsync(); }
-        public void NotifyFineTuneChanged() { OnPropertyChanged(nameof(FineTuneBadge)); _ = UpdatePreviewAsync(); }
+        public void NotifyFineTuneChanged()
+        {
+            foreach (var p in new[] { nameof(FineTuneBadge), nameof(MoveState), nameof(MoveSymbol), nameof(MoveBrush), nameof(MoveTooltip), nameof(HasMoveSymbol) })
+                OnPropertyChanged(p);
+            _ = UpdatePreviewAsync();
+        }
 
         /// <summary>QA isocentre relative to the MapCHECK user origin (anatomical directions).</summary>
         public Vec3 IsoFromOrigin => Isocentre - Phantom.UserOrigin;
@@ -129,7 +155,7 @@ namespace SrsMcPsqa.App.ViewModels
         /// <summary>QA dose is one fraction: compare with Rx per fraction.</summary>
         public int Fractions => Math.Max(1, _session.ClinicalPlan?.Fractions ?? 1);
         private double RxScale => 1.0 / Fractions;
-        public string Header => IsReferenceField ? $"{PlanId} · 5×5" : $"{PlanId} · {Orientation.Label()}";
+        public string Header => IsReferenceField ? PlanId : $"{PlanId} · {Orientation.Label()}";
         public string AssignedText => IsReferenceField
             ? $"G{ReferenceField.GantryAngle(Orientation):0}° · {ReferenceField.MonitorUnits:0} MU per energy"
             : string.Join(", ", AssignedRows.Select(r => r.Id));

@@ -55,33 +55,50 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:QaPlanViewModel}">
-                            <StackPanel>
-                                <DockPanel>
-                                    <Ellipse DockPanel.Dock="Right" Width="10" Height="10" Margin="6,0,0,0" VerticalAlignment="Center"
-                                             Fill="{Binding Clearance.Brush}" ToolTip="{Binding Clearance.ShortText}"
-                                             Visibility="{Binding IsQaPlan, Converter={StaticResource BoolToVis}}" />
-                                    <TextBlock DockPanel.Dock="Right" FontWeight="Bold" Text="{Binding CalcIcon}"
-                                               Foreground="{Binding CalcOk, Converter={StaticResource StatusBrush}}" ToolTip="{Binding StatusLine}" />
-                                    <TextBlock FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" Text="{Binding Header}" />
-                                </DockPanel>
-                                <TextBlock FontSize="11" FontWeight="Bold" Text="{Binding OriginText}" ToolTip="{Binding Notes}"
-                                           Visibility="{Binding OriginText, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsOutOfDate}" Value="True">
-                                                    <Setter Property="Foreground" Value="{x:Static inf:StatusBrushConverter.Bad}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" Text="{Binding AssignedText}" ToolTip="{Binding AssignedText}" />
-                                <TextBlock FontSize="12" Opacity="0.75" Text="{Binding IsoCompact}" ToolTip="{Binding IsoFromOriginText}" />
-                                <TextBlock FontSize="11" FontStyle="Italic" Text="{Binding FineTuneBadge}"
-                                           Visibility="{Binding FineTuneBadge, Converter={StaticResource BoolToVis}}" />
-                            </StackPanel>
+                            <Grid>
+                                <!-- 5×5 constancy plans: dashed outline, as on the planning page -->
+                                <Rectangle Margin="-6,-4" RadiusX="6" RadiusY="6" StrokeThickness="1.5" StrokeDashArray="3 2"
+                                           Stroke="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                           Visibility="{Binding IsReferenceField, Converter={StaticResource BoolToVis}}" />
+                                <StackPanel>
+                                    <DockPanel>
+                                        <!-- status symbols: couch clearance, calculation, fine-tune move -->
+                                        <Ellipse DockPanel.Dock="Right" Width="10" Height="10" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                 Fill="{Binding Clearance.Brush}" ToolTip="{Binding Clearance.ShortText}"
+                                                 Visibility="{Binding IsQaPlan, Converter={StaticResource BoolToVis}}" />
+                                        <TextBlock DockPanel.Dock="Right" FontWeight="Bold" Text="{Binding CalcIcon}"
+                                                   Foreground="{Binding CalcOk, Converter={StaticResource StatusBrush}}" ToolTip="{Binding StatusLine}" />
+                                        <ui:SymbolIcon DockPanel.Dock="Right" Margin="0,0,6,0" FontSize="16" Symbol="{Binding MoveSymbol}"
+                                                       Foreground="{Binding MoveBrush}" ToolTip="{Binding MoveTooltip}"
+                                                       Visibility="{Binding HasMoveSymbol, Converter={StaticResource BoolToVis}}" />
+                                        <Border DockPanel.Dock="Right" Margin="0,0,6,0" Padding="6,0" CornerRadius="8" BorderThickness="1" VerticalAlignment="Center"
+                                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                Visibility="{Binding IsReferenceField, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock FontSize="10" FontWeight="SemiBold" Text="5×5" />
+                                        </Border>
+                                        <TextBlock FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" Text="{Binding Header}" />
+                                    </DockPanel>
+                                    <TextBlock FontSize="11" FontWeight="Bold" Text="{Binding OriginText}" ToolTip="{Binding Notes}"
+                                               Visibility="{Binding OriginText, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Opacity" Value="0.75" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsOutOfDate}" Value="True">
+                                                        <Setter Property="Foreground" Value="{x:Static inf:StatusBrushConverter.Bad}" />
+                                                        <Setter Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" Text="{Binding AssignedText}" ToolTip="{Binding AssignedText}" />
+                                    <TextBlock FontSize="12" Opacity="0.75" Text="{Binding IsoCompact}" ToolTip="{Binding IsoFromOriginText}" />
+                                    <!-- pending move: where the array goes -->
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding FineTuneBadge}" Foreground="{Binding MoveBrush}"
+                                               Visibility="{Binding FineTuneBadge, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                            </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
