@@ -179,7 +179,20 @@
                     <StackPanel Visibility="{Binding IsQaPlan, Converter={StaticResource BoolToVis}}">
                     <!-- current position, and the new one when a move is chosen -->
                     <views:IsoShiftCard Margin="0,8,0,0" Title="QA isocentre now" Offset="{Binding IsoFromOrigin}"
-                                        ClearanceState="{Binding Clearance.State}" />
+                                        ClearanceState="{Binding Clearance.State}"
+                                        Visibility="{Binding CanPreview, Converter={StaticResource InverseBoolToVis}}" />
+                    <!-- with a move chosen, the current position shrinks to one line; the full card is "After the move" -->
+                    <Border Margin="0,8,0,0" Padding="10,6" CornerRadius="6" BorderThickness="1"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource ControlFillColorDefaultBrush}"
+                            Visibility="{Binding CanPreview, Converter={StaticResource BoolToVis}}" ToolTip="{Binding IsoFromOriginText}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" Text="{Binding Clearance.ShortText}"
+                                       Foreground="{Binding Clearance.Brush}" ToolTip="{Binding Clearance.Summary}" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                                <Run Text="Now " Foreground="{DynamicResource TextFillColorSecondaryBrush}" /><Run Text="{Binding IsoCompact, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
                     <views:IsoShiftCard Margin="0,6,0,0" Title="After the move" Offset="{Binding PreviewIsoFromOrigin}" ClearanceState="{Binding PreviewClearance.State}"
                                         Visibility="{Binding CanPreview, Converter={StaticResource BoolToVis}}" />
                     <!-- one clearance block: after the move if one is chosen, else now -->
