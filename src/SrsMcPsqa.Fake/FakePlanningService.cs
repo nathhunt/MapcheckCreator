@@ -294,7 +294,7 @@ namespace SrsMcPsqa.Fake
             steps?.Report(new QaProgressEvent { PlanId = planId, Step = "Calculate dose", State = QaStepState.Done, IsCalculation = true, Model = DemoModel, Beams = 1, ControlPoints = 2, Detail = $"{DemoModel}, 1 field" });
             steps?.Report(new QaProgressEvent
             {
-                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "equal to 100 MU per field (max difference 0.000 MU)",
+                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "✓ exact",
                 MuResults = new[] { new BeamMuResult(ReferenceField.BeamId("6X-FFF"), 100, 100, 0.05) },
             });
             var dose = await StepAsync(steps, planId, "Read calculated dose", () => Task.Run(() => ReferenceDose(region, iso, o), ct)).ConfigureAwait(false);
@@ -338,7 +338,7 @@ namespace SrsMcPsqa.Fake
             });
             steps?.Report(new QaProgressEvent
             {
-                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "equal to the clinical MUs (max difference 0.000 MU)",
+                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "✓ exact",
                 MuResults = DemoMus.Select((mu, i) => new BeamMuResult($"Arc{i + 1}", mu, mu, 0.05)).ToList(),
             });
             var shift = iso - _patient.Isocentre + CalculationOffset;
@@ -446,6 +446,22 @@ namespace SrsMcPsqa.Fake
             {
                 if (!_plansByCourse.ContainsKey(courseId)) _plansByCourse[courseId] = new List<FakeQaPlan>();
                 _plansByCourse[courseId].Add(new FakeQaPlan { Id = planId, Tag = tag });
+            }
+        }
+
+        public async Task RenameQaPlanAsync(string courseId, string planId, string newPlanId, CancellationToken ct = default)
+        {
+            await Delay(0.2, ct).ConfigureAwait(false);
+            lock (_lock)
+            {
+                var plan = Find(courseId, planId) ?? throw new InvalidOperationException($"QA plan '{courseId}/{planId}' not found.");
+                CheckTag(plan, "it is left untouched");
+                newPlanId = (newPlanId ?? "").Trim();
+                if (newPlanId.Length == 0 || newPlanId.Length > QaPlanNaming.MaxIdLength)
+                    throw new InvalidOperationException($"Plan IDs are 1 to {QaPlanNaming.MaxIdLength} characters.");
+                if (_plansByCourse[courseId].Any(p => p != plan && string.Equals(p.Id, newPlanId, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException($"'{newPlanId}' already exists in course '{courseId}'.");
+                plan.Id = newPlanId;
             }
         }
 

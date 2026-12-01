@@ -17,6 +17,17 @@ namespace SrsMcPsqa.App.ViewModels
         {
             _patientId = shell.Session.Launch.PatientId;
             if (string.IsNullOrEmpty(_patientId) && shell.IsFake) _patientId = "FAKE001";
+            // A new QA course created with the first QA plan: list it as an existing course from then on.
+            shell.Session.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(PlanningSession.QaCourse) || Session.QaCourse is not CourseSummary c || c.WillBeCreated) return;
+                if (QaCourses.Any(x => !x.WillBeCreated && string.Equals(x.Id, c.Id, StringComparison.OrdinalIgnoreCase))) return;
+                QaCourses.Insert(QaCourses.Count - 1, c);
+                _selectingCourse = true;
+                SelectedQaCourse = c;
+                _selectingCourse = false;
+                NewQaCourseId = NextFreeCourseId(NewQaCourseId);
+            };
         }
 
         [ObservableProperty] private string _patientId;
@@ -24,14 +35,21 @@ namespace SrsMcPsqa.App.ViewModels
         [ObservableProperty] private string? _modifyError;
         [ObservableProperty] private CourseSummary? _selectedCourse;
         [ObservableProperty] private PlanSummary? _selectedPlan;
-        [ObservableProperty] private CourseSummary? _selectedQaCourse;
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNewQaCourse))] private CourseSummary? _selectedQaCourse;
+        /// <summary>ID for a new QA course (editable; default from Settings, made unique).</summary>
+        [ObservableProperty] private string _newQaCourseId = "";
+        [ObservableProperty] private string? _newQaCourseError;
+        private readonly CourseSummary _newCourse = new CourseSummary { WillBeCreated = true };
+        private bool _selectingCourse;
+        public bool IsNewQaCourse => SelectedQaCourse?.WillBeCreated == true;
+        /// <summary>Find existing QA plans: needs a selected plan (it's loaded first if needed).</summary>
+        public bool CanFindExisting => SelectedPlan != null;
 
         public ObservableCollection<CourseSummary> Courses { get; } = new ObservableCollection<CourseSummary>();
         public ObservableCollection<PlanSummary> Plans { get; } = new ObservableCollection<PlanSummary>();
         public ObservableCollection<CourseSummary> QaCourses { get; } = new ObservableCollection<CourseSummary>();
         public ObservableCollection<ValidationMessage> Validation { get; } = new ObservableCollection<ValidationMessage>();
 
-        public bool HasNoQaCourse => Session.Patient != null && QaCourses.Count == 0;
 
         public string PhantomStatus => Session.Settings.HasTemplate
             ? $"Template phantom: patient '{Session.Settings.TemplatePatientId}', images '{Session.Settings.Template0ImageId}' (0°) and '{Session.Settings.Template270ImageId}' (270°)."
@@ -65,8 +83,7 @@ namespace SrsMcPsqa.App.ViewModels
                 PatientText = $"{patient.Id} · {patient.DisplayName}";
                 if (!patient.CanModify)
                 {
-                    ModifyError = "Eclipse doesn't allow this app to change the patient: the app isn't approved yet, or the patient is " +
-                                  "locked (close it in Eclipse, then Retry). You can still plan; creating QA plans stays disabled.";
+                    ModifyError = "Read-only: the app isn't approved, or the patient is locked in Eclipse. Creating QA plans is off.";
                     Infrastructure.Log.Info("Read-only: " + patient.ModifyError);
                 }
                 FillCourses(patient);
@@ -82,18 +99,46 @@ namespace SrsMcPsqa.App.ViewModels
             SelectedCourse = Courses.FirstOrDefault(c => c.Id == launch.CourseId)
                              ?? Courses.FirstOrDefault(c => c.Plans.Any(p => !p.IsQaPlan));
             if (SelectedPlan == null) SelectedPlan = Plans.FirstOrDefault(p => p.PlanId == launch.PlanId) ?? Plans.FirstOrDefault();
-            // The configured QA course if it exists; otherwise offer to create it (it's made with the first QA plan).
+            // Open courses, then "New course" (always offered; its ID defaults to the Settings QA course, made unique).
             string qaId = string.IsNullOrWhiteSpace(Session.Settings.QaCourseId) ? "PHYS_QA" : Session.Settings.QaCourseId.Trim();
-            var configured = QaCourses.FirstOrDefault(c => string.Equals(c.Id, qaId, System.StringComparison.OrdinalIgnoreCase));
-            if (configured == null && !patient.Courses.Any(c => string.Equals(c.Id, qaId, System.StringComparison.OrdinalIgnoreCase)))
+            QaCourses.Add(_newCourse);
+            NewQaCourseId = NextFreeCourseId(qaId);
+            var configured = QaCourses.FirstOrDefault(c => !c.WillBeCreated && string.Equals(c.Id, qaId, StringComparison.OrdinalIgnoreCase));
+            SelectedQaCourse = configured ?? _newCourse;
+        }
+
+        /// <summary>The ID, or ID_2, ID_3, … if a course of that ID exists (16 characters at most).</summary>
+        private string NextFreeCourseId(string id)
+        {
+            id = string.IsNullOrWhiteSpace(id) ? "PHYS_QA" : id.Trim();
+            bool Taken(string x) => Session.Patient?.Courses.Any(c => string.Equals(c.Id, x, StringComparison.OrdinalIgnoreCase)) == true
+                                    || QaCourses.Any(c => !c.WillBeCreated && string.Equals(c.Id, x, StringComparison.OrdinalIgnoreCase));
+            if (!Taken(id)) return id;
+            string stem = System.Text.RegularExpressions.Regex.Replace(id, @"_\d+$", "");
+            for (int n = 2; n < 100; n++)
             {
-                configured = new CourseSummary { Id = qaId, WillBeCreated = true };
-                QaCourses.Insert(0, configured);
+                string suffix = "_" + n;
+                string candidate = (stem.Length + suffix.Length > 16 ? stem.Substring(0, 16 - suffix.Length) : stem) + suffix;
+                if (!Taken(candidate)) return candidate;
             }
-            SelectedQaCourse = configured
-                               ?? QaCourses.FirstOrDefault(c => c.Id.IndexOf("QA", System.StringComparison.OrdinalIgnoreCase) >= 0 && c != SelectedCourse)
-                               ?? QaCourses.FirstOrDefault(c => c != SelectedCourse);
-            OnPropertyChanged(nameof(HasNoQaCourse));
+            return id;
+        }
+
+        partial void OnNewQaCourseIdChanged(string value) => ApplyQaCourse();
+
+        /// <summary>Session QA course: the chosen course, or the new one when its ID is valid (otherwise none, with the reason).</summary>
+        private void ApplyQaCourse()
+        {
+            NewQaCourseError = null;
+            if (SelectedQaCourse?.WillBeCreated != true) { Session.QaCourse = SelectedQaCourse; return; }
+            string id = (NewQaCourseId ?? "").Trim();
+            if (id.Length == 0) NewQaCourseError = "Enter a course ID.";
+            else if (id.Length > 16) NewQaCourseError = "16 characters at most.";
+            else if (Session.Patient?.Courses.Any(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) == true
+                     || QaCourses.Any(c => !c.WillBeCreated && string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)))
+                NewQaCourseError = "A course with this ID exists. Choose it from the list.";
+            _newCourse.Id = id;
+            Session.QaCourse = NewQaCourseError == null ? _newCourse : null;
         }
 
         partial void OnSelectedCourseChanged(CourseSummary? value)
@@ -104,12 +149,24 @@ namespace SrsMcPsqa.App.ViewModels
             SelectedPlan = Plans.FirstOrDefault(p => p.PlanId == Session.Launch.PlanId) ?? Plans.FirstOrDefault();
         }
 
-        partial void OnSelectedQaCourseChanged(CourseSummary? value) => Session.QaCourse = value;
+        partial void OnSelectedPlanChanged(PlanSummary? value) => OnPropertyChanged(nameof(CanFindExisting));
+
+        partial void OnSelectedQaCourseChanged(CourseSummary? value) { if (!_selectingCourse) ApplyQaCourse(); }
 
         [RelayCommand]
         private async Task LoadPlanAsync()
         {
-            if (SelectedCourse == null || SelectedPlan == null) return;
+            if (await LoadSelectedPlanAsync()) Shell.Navigate(Shell.Ptvs);
+        }
+
+        /// <summary>The selected plan is the one loaded.</summary>
+        private bool SelectedPlanIsLoaded => Session.ClinicalPlan is ClinicalPlanData d && SelectedCourse != null && SelectedPlan != null
+                                             && d.CourseId == SelectedCourse.Id && d.PlanId == SelectedPlan.PlanId;
+
+        /// <summary>Reads the selected plan, its PTVs and dose; false if it can't be used.</summary>
+        private async Task<bool> LoadSelectedPlanAsync()
+        {
+            if (SelectedCourse == null || SelectedPlan == null) return false;
             Validation.Clear();
             bool ok = await Shell.RunAsync($"Loading plan {SelectedPlan.PlanId}", async (p, ct) =>
             {
@@ -121,27 +178,25 @@ namespace SrsMcPsqa.App.ViewModels
                         string.Join(" ", data.Validation.Where(v => v.Severity == ValidationSeverity.Error).Select(v => v.Text)));
                 Session.SetClinicalPlan(data);
                 if (Session.CalculationModelBlockedReason is string why)
-                    Validation.Add(new ValidationMessage(ValidationSeverity.Warning, "QA plans can't be created for this plan. " + why));
+                    Validation.Add(new ValidationMessage(ValidationSeverity.Warning, why));
                 else if (CalculationModelCheck.IsUnknown(data.CalculationModel) && !string.IsNullOrWhiteSpace(Session.Settings.TemplateCalculationModel))
                     Validation.Add(new ValidationMessage(ValidationSeverity.Info,
-                        $"Eclipse doesn't report this plan's calculation model, so it's checked on the first QA plan, which gets the clinical " +
-                        $"model. If that isn't {Session.Settings.TemplateCalculationModel}, the plan is removed straight away and nothing else is created."));
+                        "Calculation model not reported; checked on the first QA plan."));
             });
-            if (!ok) return;
+            if (!ok) return false;
             if (Session.CalculationModelBlockedReason is string reason)
             {
                 Log.Warn("Calculation model check: " + reason);
-                Session.Dialogs.ShowInfo("QA plans can't be created for this plan",
-                    reason + Environment.NewLine + Environment.NewLine + "You can still look at the array planning, but Create is off.");
+                Session.Dialogs.ShowInfo("QA plans can't be created", reason);
             }
-            Shell.Navigate(Shell.Ptvs);
+            return true;
         }
 
-        /// <summary>Loads QA plans made earlier for the loaded plan (only on request), then shows them in Review.</summary>
+        /// <summary>Finds QA plans made earlier for the selected plan (loading it first if needed) and shows them in Review.</summary>
         [RelayCommand]
         private async Task FindExistingQaPlansAsync()
         {
-            if (!Session.HasPlan) { Session.Dialogs.ShowInfo("Find existing QA plans", "Load the clinical plan first."); return; }
+            if (!SelectedPlanIsLoaded && !await LoadSelectedPlanAsync()) return;
             if (await Shell.Review.FindExistingAsync() > 0 || Session.QaPlans.Count > 0) Shell.Navigate(Shell.Review);
         }
 

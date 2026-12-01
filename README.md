@@ -1,6 +1,6 @@
 # SRS MapCHECK PSQA Plan Creator
 
-**Version 1.0.3-beta** · Eclipse 18.1 (ESAPI) · Varian TrueBeam · Sun Nuclear SRS MapCHECK
+**Version 1.1.0** · Eclipse 18.1 (ESAPI) · Varian TrueBeam · Sun Nuclear SRS MapCHECK
 
 Creates the patient-specific QA plans for a single-isocentre SRS plan in a few clicks. The app works out how few
 MapCHECK measurements cover every PTV, places the array for each one, then creates and calculates the QA plans in
@@ -39,8 +39,8 @@ It also warns you before a setup would bring the couch too close to the gantry.
 Open the clinical plan in Eclipse, then run **Tools → Scripts → SrsMcPsqa.Launcher**. The app opens on your patient and
 plan.
 
-1. **Patient & plan.** Check the plan and the QA course (default `PHYS_QA`), then **Load plan and continue**. To return
-   to earlier QA plans, use **Find existing QA plans for this plan**.
+1. **Patient & plan.** Check the plan and the QA course (an open course, or a new one with your own ID), then **Load plan**.
+   To return to earlier QA plans, use **Find existing QA plans**.
 2. **PTVs.** Tick the PTVs to measure and check each prescription. Helper structures (`z*`, `*eval*`) start unticked.
 3. **Array planning.** Review the suggested QA plans. Select one to see where the array cuts the PTVs, move it if you
    want, and check the QA isocentre shift and couch clearance. Then **Create N QA plans**.
@@ -83,7 +83,7 @@ settings are:
 - **Logs** are in the `logs` folder next to the app, one file per user per computer:
   `srsmcpsqa_<user>_<computer>.log`. **Settings** shows the path of yours. The log records each step, Eclipse's
   messages, your choices and any error in full.
-- **The version** in the window title includes the exact build, e.g. `1.0.3-beta+f1bc032`. Quote it with the log when
+- **The version** in the window title includes the exact build, e.g. `1.1.0+f1bc032`. Quote it with the log when
   reporting a problem.
 
 ## For administrators and developers

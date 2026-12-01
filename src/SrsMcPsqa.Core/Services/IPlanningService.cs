@@ -26,7 +26,7 @@ namespace SrsMcPsqa.Core.Services
         public bool IsCompleted { get; set; }
         /// <summary>Not in Eclipse yet: created (with this ID) when the first QA plan is made.</summary>
         public bool WillBeCreated { get; set; }
-        public string DisplayText => WillBeCreated ? $"{Id} (new: created with the first QA plan)" : Id;
+        public string DisplayText => WillBeCreated ? "New course" : Id;
         public IReadOnlyList<PlanSummary> Plans { get; set; } = Array.Empty<PlanSummary>();
     }
 
@@ -205,5 +205,8 @@ namespace SrsMcPsqa.Core.Services
 
         /// <summary>Deletes tagged QA plans only.</summary>
         Task DeleteQaPlansAsync(string courseId, IReadOnlyCollection<string> planIds, IProgress<string>? progress = null, CancellationToken ct = default);
+
+        /// <summary>Renames a QA plan this app made for the loaded plan (13 characters at most, unique in the course).</summary>
+        Task RenameQaPlanAsync(string courseId, string planId, string newPlanId, CancellationToken ct = default);
     }
 }

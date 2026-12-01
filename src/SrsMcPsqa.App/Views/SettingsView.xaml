@@ -8,16 +8,16 @@
              xmlns:inf="clr-namespace:SrsMcPsqa.App.Infrastructure"
              mc:Ignorable="d" d:DataContext="{d:DesignInstance Type=vm:SettingsViewModel}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,16" MaxWidth="820" HorizontalAlignment="Left">
+        <StackPanel Margin="24,16" Width="780" HorizontalAlignment="Left">
             <TextBlock Style="{StaticResource PageTitle}" Text="Settings" />
             <Border Margin="0,0,0,12" Padding="12,8" CornerRadius="6" BorderThickness="1"
                     BorderBrush="{x:Static inf:StatusBrushConverter.Bad}" Background="#22D13438"
                     Visibility="{Binding Session.HasSettingsError, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                               Text="The department settings file could not be read. Built-in defaults are shown and in use; creating QA plans is off." />
+                               Text="Department settings file unreadable: defaults in use, creating QA plans is off." />
                     <TextBlock Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               Text="{Binding Session.SettingsError, StringFormat='Reason: {0}. Fix the file, then Reload. Saving here replaces it (the unreadable file is kept as .bak).'}" />
+                               Text="{Binding Session.SettingsError, StringFormat='{}{0}. Fix it, then Reload.'}" />
                 </StackPanel>
             </Border>
             <!-- Department settings are locked until unlocked with the red button (and a confirmation). -->
@@ -27,12 +27,12 @@
                 <DockPanel>
                     <ui:Button DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Appearance="Danger"
                                Icon="{ui:SymbolIcon Warning24}" Content="Edit department settings…" Command="{Binding UnlockCommand}"
-                               ToolTip="Unlocks settings that apply to everyone using this installation (asks for confirmation)." />
+                               ToolTip="Applies to everyone using this installation" />
                     <StackPanel>
                         <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                   Text="🔒 Department settings are locked. They apply to everyone using this installation." />
+                                   Text="🔒 Department settings are locked." />
                         <TextBlock Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   Text="{Binding DepartmentPath, StringFormat='Stored in {0}. Only authorised staff should change them: unlocking asks for confirmation, and saving lists every change, asks again and keeps the previous version as .bak. Theme and log level (below) are personal and always editable.'}" />
+                                   Text="{Binding DepartmentPath}" />
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -44,9 +44,9 @@
                                Content="Lock (discard unsaved changes)" Command="{Binding LockCommand}" />
                     <StackPanel>
                         <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                   Text="⚠ Editing DEPARTMENT settings: changes apply to everyone using this installation." />
+                                   Text="⚠ Editing department settings (applies to everyone)" />
                         <TextBlock Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   Text="Save lists the changes and asks for confirmation. The page locks again after Save, Reload, Lock or leaving Settings." />
+                                   Text="Save confirms each change." />
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -55,7 +55,7 @@
             <ui:Card Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Section}" Text="Template phantom patient" />
-                    <TextBlock Style="{StaticResource Hint}" Text="Images are copied from this patient into each QA patient (once). In each image the user origin must be the centre of the detector array. Department setting: test and production installations have separate settings files, so their values never mix." />
+                    <TextBlock Style="{StaticResource Hint}" Text="User origin = centre of the array in each image." />
                     <TextBlock Style="{StaticResource Label}" Text="Template patient ID" />
                     <ui:TextBox Text="{Binding Edit.TemplatePatientId}" />
                     <Grid>
@@ -66,7 +66,7 @@
                             <ui:TextBox Text="{Binding Edit.Template0ImageId}" />
                         </StackPanel>
                         <StackPanel Grid.Row="0" Grid.Column="2">
-                            <TextBlock Style="{StaticResource Label}" Text="0° study ID (optional; empty = search all studies)" />
+                            <TextBlock Style="{StaticResource Label}" Text="0° study ID (optional)" />
                             <ui:TextBox Text="{Binding Edit.Template0StudyId}" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="0">
@@ -74,20 +74,19 @@
                             <ui:TextBox Text="{Binding Edit.Template270ImageId}" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="2">
-                            <TextBlock Style="{StaticResource Label}" Text="270° study ID (optional; empty = search all studies)" />
+                            <TextBlock Style="{StaticResource Label}" Text="270° study ID (optional)" />
                             <ui:TextBox Text="{Binding Edit.Template270StudyId}" />
                         </StackPanel>
                     </Grid>
-                    <TextBlock Style="{StaticResource Label}" Text="Calculation model the template phantom is set up for" />
+                    <TextBlock Style="{StaticResource Label}" Text="Calculation model" />
                     <ComboBox Width="320" MinWidth="320" HorizontalAlignment="Left" ItemsSource="{Binding CalculationModels}"
                               SelectedItem="{Binding SelectedCalculationModel}" />
                     <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding CalculationModelHint}" />
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="QA plans use the clinical plan's calculation model, so they are only created or recalculated for clinical plans calculated with this model. The list shows the photon dose models Eclipse offers for the loaded plan." />
-                    <CheckBox Margin="0,10,0,0" Content="Recreate template structures in the copied image (if the copy doesn't bring them)"
+                               Text="QA plans are only made for clinical plans calculated with this model." />
+                    <CheckBox Margin="0,10,0,0" Content="Recreate template structures in the copied image"
                               IsChecked="{Binding Edit.CopyTemplateStructures}" />
                     <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="{Binding InstallationFolder, StringFormat='Installation: {0}'}" />
-                    <TextBlock Style="{StaticResource Hint}" Text="Validate opens the template patient read-only and checks these IDs (before or after saving)." />
                     <ui:Button Margin="0,10,0,0" Content="Validate" Icon="{ui:SymbolIcon CheckmarkCircle24}" Command="{Binding ValidateCommand}" />
                     <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding ValidationResults}">
                         <ItemsControl.ItemTemplate>
@@ -106,7 +105,7 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource Section}" Text="Gantry–couch collision check" />
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12"
-                               Text="Warns when the treatment head comes close to the couch top, and suggests a lateral phantom offset. It never blocks creating plans." />
+                               Text="Warns only; never blocks." />
 
                     <TextBlock Style="{StaticResource Label}" FontWeight="SemiBold" Margin="0,0,0,8" Text="Phantom on the couch" />
                         <Grid Margin="0,0,0,10">
@@ -117,7 +116,7 @@
                                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" Width="24" Text="mm" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <ui:TextBox Text="{Binding Edit.CollisionOriginAboveCouchMm}" TextAlignment="Right" />
                             </DockPanel>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="Required. 0 switches the check off." />
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="0 = check off" />
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
@@ -127,7 +126,7 @@
                                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" Width="24" Text="mm" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <ui:TextBox Text="{Binding Edit.CollisionCouchHeadEndSupMm}" TextAlignment="Right" />
                             </DockPanel>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="Negative when the array centre overhangs the end of the couch." />
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="Negative = overhangs the couch end" />
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
@@ -137,7 +136,7 @@
                                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" Width="24" Text="mm" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <ui:TextBox Text="{Binding Edit.CollisionPhantomLateralOffsetMm}" TextAlignment="Right" />
                             </DockPanel>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="+ towards the phantom's left; 0 = centred." />
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="+ = phantom's left" />
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
@@ -147,10 +146,9 @@
                                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" Width="24" Text="mm" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <ui:TextBox Text="{Binding Edit.CollisionMaxLateralOffsetMm}" TextAlignment="Right" />
                             </DockPanel>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="Suggestions stay within ± this value." />
                         </Grid>
 
-                    <TextBlock Style="{StaticResource Label}" FontWeight="SemiBold" Margin="0,6,0,8" Text="Tolerances (clearance before the laser guard trips)" />
+                    <TextBlock Style="{StaticResource Label}" FontWeight="SemiBold" Margin="0,6,0,8" Text="Tolerances" />
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -172,8 +170,6 @@
 
                     <Expander Margin="0,6,0,0" Header="Head and couch dimensions">
                         <StackPanel Margin="0,8,0,0">
-                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"
-                                       Text="The head is a cylinder around the beam axis; the couch top has the Exact IGRT cross-section (sides curving in towards the bottom), scaled to the width and thickness below." />
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -182,7 +178,7 @@
                                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" Width="24" Text="mm" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <ui:TextBox Text="{Binding Edit.CollisionHeadClearanceMm}" TextAlignment="Right" />
                             </DockPanel>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="37.5 cm: the TrueBeam laser guard trip radius." />
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="Laser guard trip radius" />
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
@@ -192,7 +188,6 @@
                                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" Width="24" Text="mm" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <ui:TextBox Text="{Binding Edit.CollisionHeadRadiusMm}" TextAlignment="Right" />
                             </DockPanel>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="Half the head's width (76.5 cm across)." />
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
@@ -220,24 +215,24 @@
             <ui:Card Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Section}" Text="QA plans" />
-                    <TextBlock Style="{StaticResource Label}" Text="QA course ID (used if the patient has it, otherwise created with the first QA plan)" />
+                    <TextBlock Style="{StaticResource Label}" Text="Default QA course ID" />
                     <ui:TextBox Text="{Binding Edit.QaCourseId}" />
-                    <TextBlock Style="{StaticResource Label}" Text="Plan ID pattern ({n} = number, {orient} = 0 or 270; max 13 characters)" />
+                    <TextBlock Style="{StaticResource Label}" Text="Plan ID pattern ({n}, {orient})" />
                     <ui:TextBox Text="{Binding Edit.PlanNamingPattern}" Width="240" HorizontalAlignment="Left" />
-                    <CheckBox Margin="0,10,0,0" Content="Also create the 5×5 constancy field plan" IsChecked="{Binding Edit.CreateReferenceFieldPlan}" />
+                    <CheckBox Margin="0,10,0,0" Content="Create the 5×5 constancy plan" IsChecked="{Binding Edit.CreateReferenceFieldPlan}" />
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="One plan per array orientation used: 5 × 5 cm jaw field (MLC retracted, collimator 0°, couch 0°), 100 MU per energy of the clinical plan at its dose rate, isocentre at the MapCHECK origin; gantry 0° on the 0° image, 90° on the 270° image." />
-                    <TextBlock Style="{StaticResource Label}" Text="5×5 plan ID pattern ({orient} = 0 or 270; a letter is added if the ID is taken)" />
+                               Text="5 × 5 cm, 100 MU per energy, at the origin; gantry 0° (0° image) or 90° (270° image)." />
+                    <TextBlock Style="{StaticResource Label}" Text="5×5 plan ID pattern ({orient})" />
                     <ui:TextBox Text="{Binding Edit.ReferencePlanIdPattern}" Width="240" HorizontalAlignment="Left" IsEnabled="{Binding Edit.CreateReferenceFieldPlan}" />
-                    <TextBlock Style="{StaticResource Label}" Text="Helper PTV patterns (comma-separated, * = any text; listed but unticked by default)" />
+                    <TextBlock Style="{StaticResource Label}" Text="Helper PTV patterns (unticked by default)" />
                     <ui:TextBox Text="{Binding Edit.HelperPatterns}" Width="240" HorizontalAlignment="Left" />
-                    <CheckBox Margin="0,10,0,0" Content="Save to Eclipse after every completed write (recommended)" IsChecked="{Binding Edit.AutoSave}" />
+                    <CheckBox Margin="0,10,0,0" Content="Save to Eclipse after each write" IsChecked="{Binding Edit.AutoSave}" />
                 </StackPanel>
             </ui:Card>
 
             <ui:Card Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource Section}" Text="Optimisation defaults" />
+                    <TextBlock Style="{StaticResource Section}" Text="Shifts and optimisation" />
                     <Grid Margin="0,4,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -247,14 +242,14 @@
                             <ui:TextBox Text="{Binding Edit.ShiftRoundToMm}" TextAlignment="Right" />
                         </DockPanel>
                         <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,10" TextWrapping="Wrap"
-                                   Text="Every QA isocentre shift from the MapCHECK origin, as shown and as used for the plan, e.g. 1 or 0.5. 0 = off." />
-                        <TextBlock Grid.Row="2" VerticalAlignment="Center" Margin="0,0,12,0" Text="Round shifts smaller than" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                   Text="0 = off" />
+                        <TextBlock Grid.Row="2" VerticalAlignment="Center" Margin="0,0,12,0" Text="Zero shifts smaller than" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                         <DockPanel Grid.Row="2" Grid.Column="1">
                             <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" Width="24" Text="mm" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <ui:TextBox Text="{Binding Edit.ShiftThresholdMm}" TextAlignment="Right" />
                         </DockPanel>
                         <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap"
-                                   Text="Per axis, to zero: the QA isocentre shift from the MapCHECK origin in array planning, and the change in position when fine-tuning. 0 = off." />
+                                   Text="Per axis; fine-tune: the change. 0 = off" />
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -293,7 +288,7 @@
 
             <ui:Card Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource Section}" Text="Appearance and logging (personal)" />
+                    <TextBlock Style="{StaticResource Section}" Text="Appearance and logging (yours only)" />
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
@@ -305,17 +300,17 @@
                             <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.LogLevels}" SelectedItem="{Binding Edit.LogLevel}" />
                         </StackPanel>
                     </Grid>
-                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="{Binding LogFolder, StringFormat='Your log file: {0}'}" />
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="{Binding LogFolder, StringFormat='Log: {0}'}" />
                 </StackPanel>
             </ui:Card>
 
             <StackPanel Orientation="Horizontal">
                 <ui:Button Content="Save" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="Reload (discard unsaved changes)" Command="{Binding ReloadCommand}" />
+                <ui:Button Content="Reload" Command="{Binding ReloadCommand}" />
             </StackPanel>
             <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="{Binding Status}" />
-            <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="{Binding UserPath, StringFormat='Your settings: {0}'}" />
-            <TextBlock Style="{StaticResource Hint}" Text="{Binding DepartmentPath, StringFormat='Department defaults (read-only): {0}'}" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="{Binding UserPath, StringFormat='Yours: {0}'}" />
+            <TextBlock Style="{StaticResource Hint}" Text="{Binding DepartmentPath, StringFormat='Department: {0}'}" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

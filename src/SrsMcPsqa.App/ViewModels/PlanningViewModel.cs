@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SrsMcPsqa.App.Controls;
 using SrsMcPsqa.App.Rendering;
+using SrsMcPsqa.App.Infrastructure;
 using SrsMcPsqa.Core.Geometry;
 using SrsMcPsqa.Core.Models;
 using SrsMcPsqa.Core.Optimisation;
@@ -99,22 +100,28 @@ namespace SrsMcPsqa.App.ViewModels
         public string CreateButtonText => (Planes.Count == 1 ? "Create 1 QA plan" : $"Create {Planes.Count} QA plans") +
             (ReferenceOrientations.Count == 0 ? "" : ReferenceOrientations.Count == 1 ? " + 5×5" : $" + {ReferenceOrientations.Count} × 5×5");
 
-        /// <summary>Orientations that get a 5×5 constancy field plan (Settings; one per orientation of the QA plans).</summary>
-        public IReadOnlyList<ArrayOrientation> ReferenceOrientations => Session.Settings.CreateReferenceFieldPlan && Planes.Count > 0
+        /// <summary>Orientations that could get a 5×5 constancy plan (Settings on; one per orientation of the QA plans).</summary>
+        public IReadOnlyList<ArrayOrientation> ReferenceCandidates => Session.Settings.CreateReferenceFieldPlan && Planes.Count > 0
             ? ReferenceField.Orientations(Planes.Select(p => p.Orientation)) : Array.Empty<ArrayOrientation>();
-        public bool HasReferenceField => ReferenceOrientations.Count > 0;
+        /// <summary>Orientations that get a 5×5 plan in this run (the CONSTANCY tick box).</summary>
+        public IReadOnlyList<ArrayOrientation> ReferenceOrientations => IncludeReferenceField ? ReferenceCandidates : Array.Empty<ArrayOrientation>();
+        /// <summary>Show the CONSTANCY section.</summary>
+        public bool HasReferenceField => ReferenceCandidates.Count > 0;
 
-        /// <summary>What the 5×5 constancy plan(s) will be (shown under the plan list and in the confirmation).</summary>
-        public string ReferenceFieldText
+        /// <summary>Create the 5×5 plans in this run (default on; the department setting decides whether they're offered).</summary>
+        [ObservableProperty] private bool _includeReferenceField = true;
+        partial void OnIncludeReferenceFieldChanged(bool value) => NotifyCreateState();
+
+        /// <summary>Cards in the CONSTANCY section, one per orientation.</summary>
+        public IReadOnlyList<ReferenceCard> ReferenceCards
         {
             get
             {
-                if (!HasReferenceField) return "";
-                string plans = string.Join(" and ", ReferenceOrientations.Select(o =>
-                    $"{ReferenceField.PlanId(Session.Settings.ReferencePlanIdPattern, o, Array.Empty<string>())} (gantry {ReferenceField.GantryAngle(o):0}° on the {o.ShortLabel()}° image)"));
                 var energies = Session.ClinicalPlan?.Energies ?? Array.Empty<string>();
-                string fields = energies.Count == 0 ? "one field per energy" : string.Join(", ", energies);
-                return $"+ 5×5 constancy field: {plans}; 5 × 5 cm jaws, {fields}, {ReferenceField.MonitorUnits:0} MU each, at the MapCHECK origin (no shift).";
+                string fields = energies.Count == 0 ? "" : string.Join(", ", energies) + " · ";
+                return ReferenceCandidates.Select(o => new ReferenceCard(
+                    ReferenceField.PlanId(Session.Settings.ReferencePlanIdPattern, o, Array.Empty<string>()),
+                    $"G{ReferenceField.GantryAngle(o):0}° · {fields}{ReferenceField.MonitorUnits:0} MU")).ToList();
             }
         }
         [RelayCommand]
@@ -122,15 +129,16 @@ namespace SrsMcPsqa.App.ViewModels
 
         public string CreateHint => !HasPlanes
             ? "Waiting for the recommendation."
-            : Session.CreateBlockedReason ?? "Creates the plans in Eclipse on the phantom and calculates them with the clinical MUs.";
+            : Session.CreateBlockedReason ?? "";
 
         private void NotifyCreateState()
         {
             OnPropertyChanged(nameof(CanCreate));
             OnPropertyChanged(nameof(CreateButtonText));
+            OnPropertyChanged(nameof(ReferenceCandidates));
             OnPropertyChanged(nameof(ReferenceOrientations));
             OnPropertyChanged(nameof(HasReferenceField));
-            OnPropertyChanged(nameof(ReferenceFieldText));
+            OnPropertyChanged(nameof(ReferenceCards));
             OnPropertyChanged(nameof(CreateHint));
         }
 
@@ -218,7 +226,7 @@ namespace SrsMcPsqa.App.ViewModels
             if (result == null) { ResultSummary = "Recommendation failed."; return; }
             _model = model; _rows = rows; _analysis = result.Item1;
             Apply(result.Item2, resetConstraints: true);
-            ResultSummary = $"{result.Item2.Planes.Count} QA plan(s) needed for {rows.Count} PTV(s). Based on the clinical dose (before QA calculation).";
+            ResultSummary = $"{result.Item2.Planes.Count} QA plan(s) for {rows.Count} PTV(s).";
             LogPlanes("Recommended");
             OptionsChanged = false;
         }
@@ -383,7 +391,7 @@ namespace SrsMcPsqa.App.ViewModels
                 !double.TryParse(p.IsoY, NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
                 !double.TryParse(p.IsoZ, NumberStyles.Float, CultureInfo.InvariantCulture, out var z))
             {
-                Session.Dialogs.ShowInfo("QA isocentre", "Enter the isocentre position as three numbers in mm (use a decimal point).");
+                Session.Dialogs.ShowInfo("QA isocentre", "Enter three numbers in mm.");
                 return;
             }
             // Iso relative to the MapCHECK origin = clinical iso − array centre.
@@ -467,19 +475,22 @@ namespace SrsMcPsqa.App.ViewModels
             var settings = Session.Settings;
             if (!settings.HasTemplate && !Shell.IsFake)
             {
-                Session.Dialogs.ShowInfo("Phantom not configured", "Set the template phantom patient, study and image IDs in Settings first.");
+                Session.Dialogs.ShowInfo("Phantom not configured", "Set the template phantom in Settings.");
                 return;
             }
             var planes = Planes.ToList();
-            var list = string.Join(Environment.NewLine, planes.Select(p => $"  Plan {p.Number}: {p.OrientationText}, {p.DepthText}, PTVs: {string.Join(", ", p.AssignedIndices.Select(k => _rows[k].Id))}"));
-            var clearanceWarnings = planes.Select(p => p.Clearance.WarningLine($"Plan {p.Number}")).Where(w => w != null).ToList();
-            if (clearanceWarnings.Count > 0)
-                list += $"{Environment.NewLine}{Environment.NewLine}Couch clearance warnings (plans are still created; check before measuring):{Environment.NewLine}" + string.Join(Environment.NewLine, clearanceWarnings);
             var refOrients = ReferenceOrientations;
-            if (refOrients.Count > 0) list += Environment.NewLine + Environment.NewLine + ReferenceFieldText.TrimStart('+', ' ');
+            // One row per plan: PTVs, and the couch clearance in colour; then the 5×5 plans.
+            var dialogRows = planes.Select(p => new DialogRow($"Plan {p.Number} · {p.OrientationText}",
+                    string.Join(", ", p.AssignedIndices.Select(k => _rows[k].Id)), p.Clearance.RowValue, p.Clearance.RowStatus)).ToList();
+            var energies = Session.ClinicalPlan?.Energies ?? Array.Empty<string>();
+            foreach (var o in refOrients)
+                dialogRows.Add(new DialogRow($"5×5 · {o.Label()}", $"{string.Join(", ", energies)} · {ReferenceField.MonitorUnits:0} MU"));
+            bool clearanceProblem = planes.Any(p => p.Clearance.HasProblem);
             if (!Session.Dialogs.Confirm("Create QA plans",
-                    $"Create {planes.Count} QA plan(s){(refOrients.Count > 0 ? $" and {refOrients.Count} 5×5 constancy plan(s)" : "")} in course '{course.Id}'{(course.WillBeCreated ? " (new course, created now)" : "")} and calculate dose?{Environment.NewLine}{Environment.NewLine}{list}",
-                    "Create and calculate"))
+                    $"Course {course.Id}{(course.WillBeCreated ? " (new)" : "")}",
+                    "Create and calculate", rows: dialogRows,
+                    note: clearanceProblem ? "Couch clearance doesn't block creation. Check the plan before measuring." : null))
                 return;
             LogPlanes("Creating");
 
@@ -581,7 +592,7 @@ namespace SrsMcPsqa.App.ViewModels
         {
             foreach (var r in Session.Ptvs) r.Include = !alreadyCoveredIds.Contains(r.Id);
             Clear();
-            ResultSummary = "PTVs not yet on a QA plan are pre-selected (change them on the PTVs screen). Click Recommend.";
+            ResultSummary = "PTVs not yet on a QA plan are selected.";
         }
     }
 }

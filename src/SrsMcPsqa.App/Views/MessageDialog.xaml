@@ -19,8 +19,34 @@
 
         <DockPanel Grid.Row="1" Margin="20,4,20,12">
             <ui:SymbolIcon x:Name="KindIcon" DockPanel.Dock="Left" FontSize="28" Margin="0,0,14,0" VerticalAlignment="Top" />
-            <TextBlock x:Name="MessageText" TextWrapping="Wrap" FontSize="14"
-                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+            <StackPanel>
+                <TextBlock x:Name="MessageText" TextWrapping="Wrap" FontSize="14"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <!-- optional table: status dot · label · detail · value -->
+                <ItemsControl x:Name="RowsList" Margin="0,8,0,0" Visibility="Collapsed" Grid.IsSharedSizeScope="True">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Brush}"
+                                         Visibility="{Binding HasDot, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock Grid.Column="1" Margin="0,0,12,0" FontSize="13" FontWeight="SemiBold" Text="{Binding Label}"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <TextBlock Grid.Column="2" FontSize="13" TextTrimming="CharacterEllipsis" Text="{Binding Detail}" ToolTip="{Binding Detail}"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Column="3" Margin="12,0,0,0" FontSize="13" FontWeight="SemiBold" Text="{Binding Value}" Foreground="{Binding Brush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="NoteText" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
         </DockPanel>
 
         <Expander x:Name="DetailsExpander" Grid.Row="2" Margin="20,0,20,12" Header="Details" Visibility="Collapsed">

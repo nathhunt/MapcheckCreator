@@ -82,11 +82,11 @@ namespace SrsMcPsqa.App.ViewModels
                 Fraction = Math.Min(f, 0.97);
                 IsOverdue = f > 1.25;
                 TimingText = IsOverdue
-                    ? $"{Format(elapsed)} elapsed; taking longer than usual (estimated {Format(est)}). Eclipse is still calculating."
+                    ? $"{Format(elapsed)} · longer than usual (est. {Format(est)})"
                     : f >= 1 ? $"{Format(elapsed)} elapsed; should finish shortly"
-                    : $"{Format(elapsed)} elapsed · about {FormatRemaining(est - elapsed)} left (est.)";
+                    : $"{Format(elapsed)} · ~{FormatRemaining(est - elapsed)} left";
             }
-            else TimingText = $"{Format(elapsed)} elapsed · no estimate yet (first calculation with this model on this computer)";
+            else TimingText = $"{Format(elapsed)}";
         }
 
         public static string Format(TimeSpan t) =>

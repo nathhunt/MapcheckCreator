@@ -56,7 +56,7 @@ namespace SrsMcPsqa.App.Views
                 Frame.BorderThickness = new Thickness(3);
                 Banner.Background = b;
                 Banner.Visibility = Visibility.Visible;
-                BannerText.Text = risk ? "✗ COUCH COLLISION RISK at this position" : "⚠ COUCH CLOSE TO THE GANTRY at this position";
+                BannerText.Text = risk ? "✗ Couch collision risk" : "⚠ Couch close to gantry";
                 ValueBrush = b;
             }
             else

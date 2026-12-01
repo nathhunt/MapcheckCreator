@@ -63,6 +63,18 @@ namespace SrsMcPsqa.Core.Geometry
         /// e.g. "Left 2.0 mm, Ant 1.5 mm, Sup 0.0 mm" for an array move of (+2, −1.5, 0).
         /// Components smaller than <paramref name="zeroTol"/> are shown as 0.0 without a direction flip.
         /// </summary>
+        /// <summary>Short form for lists, e.g. "L4  P0  I15 mm".</summary>
+        public static string Compact(Vec3 v, double zeroTol = 0.05)
+        {
+            var parts = new List<string>(3);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                double c = Math.Abs(v[axis]) < zeroTol ? 0 : v[axis];
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "{0}{1:0.#}", Direction(axis, c)[0], Math.Abs(c)));
+            }
+            return string.Join("  ", parts) + " mm";
+        }
+
         public static string Describe(Vec3 arrayMoveRelativeToPatient, double zeroTol = 0.05)
         {
             var parts = new List<string>(3);

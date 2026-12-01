@@ -59,19 +59,13 @@ namespace SrsMcPsqa.App.ViewModels
             if (!SettingsStore.CanWriteInstallationFolder(out var why))
             {
                 Session.Dialogs.ShowInfo("No write access",
-                    $"You can't change the department settings: {why}{System.Environment.NewLine}{System.Environment.NewLine}" +
-                    $"Folder: {SettingsStore.InstallationFolder}{System.Environment.NewLine}Ask someone with write access to the app folder.");
+                    $"You can't write to {SettingsStore.InstallationFolder} ({why}).");
                 Log.Info("Department settings unlock refused: no write access (" + why + ").");
                 return;
             }
             if (!Session.Dialogs.Confirm("Edit DEPARTMENT settings?",
-                    "⚠ You are about to unlock the department settings." + System.Environment.NewLine + System.Environment.NewLine +
-                    $"They apply to EVERYONE who uses this installation ({SettingsStore.InstallationFolder}), and they control how QA plans " +
-                    "are created and checked: the template phantom and its calculation model, the QA course and plan names, the collision " +
-                    "check, shift rounding and the optimisation." + System.Environment.NewLine + System.Environment.NewLine +
-                    "A wrong value can give wrong QA plans for every user. Only continue if you are authorised to change them and know " +
-                    "what each change does." + System.Environment.NewLine + System.Environment.NewLine +
-                    "Nothing changes until you Save, which lists every change and asks again.",
+                    "⚠ These settings apply to EVERYONE using this installation. A wrong value gives wrong QA plans for every user." +
+                    System.Environment.NewLine + System.Environment.NewLine + "Only continue if you are authorised.",
                     "Unlock for editing", danger: true))
             {
                 Log.Info("Department settings unlock cancelled.");
@@ -130,10 +124,10 @@ namespace SrsMcPsqa.App.ViewModels
             OnPropertyChanged(nameof(SelectedCalculationModel));
             CalculationModelHint =
                 available.Count == 0 ? (Session.Patient == null
-                    ? "Open a patient (step 1) to list the models Eclipse offers."
-                    : "Eclipse didn't list any models (the open patient has no external beam plan).") :
-                saved.Length == 0 ? "Not set: creating QA plans is off until it is." :
-                !listed ? $"'{saved}' isn't among the models Eclipse offers." : "";
+                    ? "Open a patient to list the models."
+                    : "No models listed by Eclipse.") :
+                saved.Length == 0 ? "Not set." :
+                !listed ? $"'{saved}' isn't offered by Eclipse." : "";
         }
 
         /// <summary>The chosen model (bound to the dropdown).</summary>
@@ -168,34 +162,26 @@ namespace SrsMcPsqa.App.ViewModels
                     if (problems.Count > 0)
                     {
                         Session.Dialogs.ShowInfo("Check the settings",
-                            "These department settings can't be used, so nothing was saved:" + System.Environment.NewLine + System.Environment.NewLine +
-                            string.Join(System.Environment.NewLine, problems.Select(x => "  • " + x)));
+                            "Nothing was saved.", problems.Select(x => new DialogRow(x, status: RowStatus.Bad)).ToList());
                         return;
                     }
                     if (_departmentTimeAtOpen != SettingsStore.DepartmentFileTimeUtc &&
                         !Session.Dialogs.Confirm("Department settings changed meanwhile",
-                            "Someone changed the department settings file since you opened Settings. Saving now replaces their changes " +
-                            "with yours. Click Cancel, then Reload, to see their version first.", "Save anyway", danger: true))
+                            "Someone else changed the settings since you opened this page. Saving replaces their changes.", "Save anyway", danger: true))
                         return;
-                    string list = string.Join(System.Environment.NewLine, changes.Select(c => $"  {c.Field}: '{c.Old}' → '{c.New}'"));
+                    var changeRows = changes.Select(c => new DialogRow(c.Field, $"{(c.Old.Length == 0 ? "–" : c.Old)} → {(c.New.Length == 0 ? "–" : c.New)}")).ToList();
                     // The file couldn't be read: the "old" values are built-in defaults, and saving replaces the file.
                     string unreadable = Session.SettingsError == null ? "" :
-                        $"{System.Environment.NewLine}{System.Environment.NewLine}The current file could not be read ({Session.SettingsError}). " +
-                        "Saving REPLACES it with the built-in defaults plus the changes above; the unreadable file is kept as .bak. " +
-                        "If someone is fixing it by hand, click Cancel.";
+                        $"{System.Environment.NewLine}{System.Environment.NewLine}The current file is unreadable and will be replaced (kept as .bak).";
                     if (!Session.Dialogs.Confirm("Change DEPARTMENT settings?",
-                            "You are about to change the department settings. They apply to EVERYONE who uses this installation of the app" +
-                            $" ({SettingsStore.InstallationFolder}), not just you.{System.Environment.NewLine}{System.Environment.NewLine}" +
-                            $"Changes:{System.Environment.NewLine}{list}{System.Environment.NewLine}{System.Environment.NewLine}" +
-                            $"File: {SettingsStore.DepartmentPath} (the previous version is kept as .bak).{unreadable}",
-                            "Change department settings", danger: true))
+                            "Applies to everyone using this installation.", "Change department settings", danger: true,
+                            rows: changeRows, note: unreadable.Length > 0 ? unreadable.Trim() : null))
                         return;
                     try { SettingsStore.SaveDepartment(Edit); }
                     catch (System.UnauthorizedAccessException)
                     {
                         Session.Dialogs.ShowInfo("No write access",
-                            $"You don't have permission to change the department settings file:{System.Environment.NewLine}{SettingsStore.DepartmentPath}" +
-                            $"{System.Environment.NewLine}{System.Environment.NewLine}Nothing was changed. Ask someone with write access to the app folder.");
+                            $"You can't write to {SettingsStore.DepartmentPath}. Nothing was changed.");
                         return;
                     }
                     _departmentTimeAtOpen = SettingsStore.DepartmentFileTimeUtc;
@@ -211,7 +197,7 @@ namespace SrsMcPsqa.App.ViewModels
                 Log.Initialise(Edit.LogLevel);
                 ApplyTheme(Edit.Theme);
                 IsUnlocked = false;
-                Status = siteSaved ? $"Department settings saved ({changes.Count} change(s)); personal preferences saved." : "Personal preferences saved.";
+                Status = siteSaved ? $"Saved ({changes.Count} department change(s))." : "Personal preferences saved.";
             }
             catch (System.Exception ex)
             {

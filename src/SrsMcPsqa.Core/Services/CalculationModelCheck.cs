@@ -20,13 +20,10 @@ namespace SrsMcPsqa.Core.Services
             phantomModel = phantomModel?.Trim() ?? "";
             clinicalModel = clinicalModel?.Trim() ?? "";
             if (phantomModel.Length == 0)
-                return "The template phantom's calculation model isn't set for this installation. Open Settings, choose it under " +
-                       "Template phantom patient and Save.";
+                return "Phantom calculation model not set (Settings).";
             if (clinicalModel.Length == 0) return null;
             if (!string.Equals(phantomModel, clinicalModel, StringComparison.OrdinalIgnoreCase))
-                return $"This plan is calculated with {clinicalModel}, but the template phantom is set up for {phantomModel}. " +
-                       $"QA plans use the clinical plan's calculation model, so they can only be made for plans calculated with {phantomModel}. " +
-                       $"Recalculate the clinical plan with {phantomModel}, or, if the phantom has been set up for {clinicalModel}, change it in Settings.";
+                return $"Plan uses {clinicalModel}; the phantom is set up for {phantomModel}. Recalculate the plan with {phantomModel}.";
             return null;
         }
 
@@ -40,12 +37,9 @@ namespace SrsMcPsqa.Core.Services
             qaPlanModel = qaPlanModel?.Trim() ?? "";
             if (phantomModel.Length == 0) return BlockedReason(phantomModel, qaPlanModel);
             if (qaPlanModel.Length == 0)
-                return $"Eclipse didn't report the calculation model of '{planId}', so the app can't check it's {phantomModel}, " +
-                       "the model the template phantom is set up for.";
+                return $"'{planId}': calculation model not reported, so it can't be checked against {phantomModel}.";
             if (!string.Equals(phantomModel, qaPlanModel, StringComparison.OrdinalIgnoreCase))
-                return $"'{planId}' got the clinical plan's calculation model, {qaPlanModel}, but the template phantom is set up for {phantomModel}. " +
-                       $"QA plans can only be made for plans calculated with {phantomModel}. Recalculate the clinical plan with {phantomModel}, " +
-                       $"or, if the phantom has been set up for {qaPlanModel}, change it in Settings.";
+                return $"'{planId}' uses {qaPlanModel}; the phantom is set up for {phantomModel}. Recalculate the clinical plan with {phantomModel}.";
             return null;
         }
     }

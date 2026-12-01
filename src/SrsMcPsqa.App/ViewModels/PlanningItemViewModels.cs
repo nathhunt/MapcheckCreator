@@ -121,6 +121,9 @@ namespace SrsMcPsqa.App.ViewModels
             }
         }
 
+        public string StatusIcon => StatusText.Length > 0 && "✓✗◐".IndexOf(StatusText[0]) >= 0 ? StatusText.Substring(0, 1) : "–";
+        public string IsoCompact => ShiftLabels.Compact(IsoFromOrigin);
+
         public System.Windows.Media.Brush StatusBrush => StatusText.StartsWith("✓") ? StatusBrushConverter.Good
             : StatusText.StartsWith("◐") ? StatusBrushConverter.Caution : StatusBrushConverter.Bad;
         public string CoveredText => string.Join(", ", Evaluation.Targets.Where(t => t.Covered).Select(t => t.TargetId));
@@ -152,7 +155,7 @@ namespace SrsMcPsqa.App.ViewModels
             foreach (var p in new[] { nameof(Evaluation), nameof(Orientation), nameof(Centre), nameof(Title), nameof(OrientationText),
                                       nameof(DepthText), nameof(CentreText), nameof(CoveredText), nameof(ScoreText),
                                       nameof(UMinusText), nameof(UPlusText), nameof(NMinusText), nameof(NPlusText), nameof(DepthAxisText),
-                                      nameof(PtvText), nameof(StatusText), nameof(StatusBrush), nameof(IsoFromOrigin), nameof(IsoFromOriginText) })
+                                      nameof(PtvText), nameof(StatusText), nameof(StatusBrush), nameof(StatusIcon), nameof(IsoCompact), nameof(IsoFromOrigin), nameof(IsoFromOriginText) })
                 OnPropertyChanged(p);
             Updated?.Invoke(this, System.EventArgs.Empty);
         }
@@ -204,5 +207,13 @@ namespace SrsMcPsqa.App.ViewModels
         public ObservableCollection<AssignmentCellViewModel> Cells { get; } = new ObservableCollection<AssignmentCellViewModel>();
 
         [ObservableProperty] private Choice<ArrayOrientation?> _orientation;
+    }
+
+    /// <summary>A 5×5 constancy plan card on the planning page (ID and one detail line).</summary>
+    public sealed class ReferenceCard
+    {
+        public ReferenceCard(string id, string detail) { Id = id; Detail = detail; }
+        public string Id { get; }
+        public string Detail { get; }
     }
 }
