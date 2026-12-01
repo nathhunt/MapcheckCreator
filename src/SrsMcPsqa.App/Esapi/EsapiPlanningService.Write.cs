@@ -600,7 +600,7 @@ namespace SrsMcPsqa.Esapi
             string method = scaleAfter ? "weights scaled after the calculation" : "beam weights";
             progress?.Report($"{planId}: calculating dose with {what} ({method}); this can take several minutes and can't be interrupted...");
             const string stepName = "Calculate dose";
-            string calcDetail = $"{model}, {beams.Count} beams, {controlPoints} control points, {method}";
+            string calcDetail = $"{model}, {beams.Count} beam{(beams.Count == 1 ? "" : "s")}";
             steps?.Report(new QaProgressEvent
             {
                 PlanId = planId, Step = stepName, State = QaStepState.Running, IsCalculation = true,
@@ -625,7 +625,7 @@ namespace SrsMcPsqa.Esapi
             {
                 PlanId = planId, Step = stepName, State = res.Success ? QaStepState.Done : QaStepState.Failed, IsCalculation = true,
                 Model = model, Beams = beams.Count, ControlPoints = controlPoints, Duration = sw.Elapsed,
-                Detail = res.Success ? calcDetail : "Eclipse reported that the calculation failed",
+                Detail = res.Success ? calcDetail : "failed",
                 Warnings = warnings.Count > 0 ? warnings : null,
             });
             foreach (var w in warnings) { _log($"{planId}: {w}"); if (!notes.Contains(w)) notes.Add(w); }
@@ -656,7 +656,7 @@ namespace SrsMcPsqa.Esapi
             steps?.Report(new QaProgressEvent
             {
                 PlanId = planId, Step = "Check MUs", State = ok ? QaStepState.Done : QaStepState.Failed,
-                Detail = ok ? $"equal to {what} (max difference {worst:0.000} MU)" : $"off by up to {worst:0.000} MU",
+                Detail = ok ? "✓ exact" : $"off by up to {worst:0.00} MU",
                 MuResults = diffs.Select(d => new BeamMuResult(d.Id, d.qa, d.clin, MuTolerance)).ToList(),
             });
             if (!ok)

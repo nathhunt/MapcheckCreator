@@ -28,9 +28,19 @@ namespace SrsMcPsqa.App.ViewModels
         [ObservableProperty] private string _summary = "";
         [ObservableProperty] private string _details = "";
         [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasSuggestion))] private string _suggestion = "";
+        /// <summary>One short line for cards: "✓ ≥ 3.1 cm", "⚠ 1.7 cm · G127° · Arc1", "✗ Collision · G230° · Arc1".</summary>
+        [ObservableProperty] private string _shortText = "";
+        /// <summary>Short lateral offset suggestion, e.g. "Phantom 35 mm R → 1.8 cm" ("" when clear).</summary>
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasOffset))] private string _offsetText = "";
+        public bool HasOffset => OffsetText.Length > 0;
         public CollisionResult? Result { get; private set; }
 
         public bool HasProblem => State == "Warning" || State == "Risk";
+        /// <summary>For dialog tables.</summary>
+        public RowStatus RowStatus => State == "Risk" ? RowStatus.Bad : State == "Warning" ? RowStatus.Caution : State == "Clear" ? RowStatus.Good : RowStatus.None;
+
+        /// <summary>Dialog row value: the short status (brought up to date first), without the icon.</summary>
+        public string RowValue { get { EnsureCurrent(); return ShortText.TrimStart('✓', '⚠', '✗', ' '); } }
         public bool HasSuggestion => Suggestion.Length > 0;
         public Brush Brush => State == "Clear" ? StatusBrushConverter.Good : State == "Risk" ? StatusBrushConverter.Bad
             : State == "Warning" ? StatusBrushConverter.Caution : Frozen(Color.FromRgb(0x90, 0x90, 0x90));
@@ -105,7 +115,8 @@ namespace SrsMcPsqa.App.ViewModels
                 ClearanceLevel.Warning => "⚠ Couch close to the gantry: " + worst.Describe(),
                 _ => "✗ Couch collision risk: " + worst.Describe(),
             };
-            string details = string.Join(Environment.NewLine, result.Beams.Select(b => (b.Level == ClearanceLevel.Clear ? "✓ " : b.Level == ClearanceLevel.Warning ? "⚠ " : "✗ ") + b.Describe()));
+            string details = string.Join(Environment.NewLine, result.Beams.Select(b => string.Format(CultureInfo.InvariantCulture, "{0} {1} · couch {2:0}° · {3}",
+                b.Level == ClearanceLevel.Clear ? "✓" : b.Level == ClearanceLevel.Warning ? "⚠" : "✗", b.BeamId, b.CouchAngle, Short(b))));
             string sugText = suggestion == null
                 ? (result.Level == ClearanceLevel.Clear ? "" : string.Format(CultureInfo.InvariantCulture,
                     "No lateral offset within ±{0:0} mm helps.", settings.MaxLateralOffsetMm))
@@ -113,7 +124,21 @@ namespace SrsMcPsqa.App.ViewModels
                   CollisionResult.FormatClearance(suggestion.Result.MinClearanceMm) +
                   (suggestion.Clears ? "." : string.Format(CultureInfo.InvariantCulture, " (still below {0:0.0} cm).", settings.WarningMm / 10));
             Set(result.Level.ToString(), summary, details, sugText, result);
+            ShortText = result.Level switch
+            {
+                ClearanceLevel.Clear => string.Format(CultureInfo.InvariantCulture, "✓ ≥ {0:0.0} cm", result.MinClearanceMm / 10),
+                ClearanceLevel.Warning => $"⚠ {Short(worst)} · {worst.BeamId}",
+                _ => $"✗ {Short(worst)} · {worst.BeamId}",
+            };
+            OffsetText = result.Level == ClearanceLevel.Clear ? ""
+                : suggestion == null ? "No phantom offset helps"
+                : string.Format(CultureInfo.InvariantCulture, "Phantom {0:0} mm {1} → {2}{3}", Math.Abs(suggestion.OffsetMm),
+                    suggestion.OffsetMm >= 0 ? "L" : "R", ShortMm(suggestion.Result.MinClearanceMm), suggestion.Clears ? "" : " (still close)");
         }
+
+        /// <summary>"1.7 cm at G127°" or "Collision at G230°".</summary>
+        private static string Short(BeamClearance b) => string.Format(CultureInfo.InvariantCulture, "{0} at G{1:0}°", ShortMm(b.MinClearanceMm), b.GantryAtMin);
+        private static string ShortMm(double mm) => mm <= 0 ? "Collision" : string.Format(CultureInfo.InvariantCulture, "{0:0.0} cm", mm / 10);
 
         private void Fail(Exception ex)
         {
@@ -124,6 +149,7 @@ namespace SrsMcPsqa.App.ViewModels
         private void Set(string state, string summary, string details, string suggestion, CollisionResult? result)
         {
             Result = result; State = state; Summary = summary; Details = details; Suggestion = suggestion;
+            ShortText = state == "NotConfigured" ? summary : ""; OffsetText = "";
         }
 
         /// <summary>One line for confirmation dialogs; null when clear or not checked.</summary>

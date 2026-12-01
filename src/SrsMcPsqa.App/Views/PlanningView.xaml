@@ -87,17 +87,17 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal">
+                                <DockPanel>
+                                    <Ellipse DockPanel.Dock="Right" Width="10" Height="10" Margin="6,0,0,0" VerticalAlignment="Center"
+                                             Fill="{Binding Clearance.Brush}" ToolTip="{Binding Clearance.ShortText}" />
+                                    <TextBlock DockPanel.Dock="Right" FontWeight="Bold" Text="{Binding StatusIcon}" Foreground="{Binding StatusBrush}"
+                                               ToolTip="{Binding StatusText}" />
                                     <TextBlock FontWeight="SemiBold" FontSize="14" Text="{Binding Title}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" FontStyle="Italic" Text="moved"
+                                    <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="11" FontStyle="Italic" Text="moved"
                                                Visibility="{Binding IsManual, Converter={StaticResource BoolToVis}}" />
-                                </StackPanel>
-                                <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding PtvText}" />
-                                <TextBlock FontSize="12" Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" />
-                                <TextBlock FontSize="11" TextWrapping="Wrap" Opacity="0.8" Text="{Binding IsoFromOriginText, StringFormat='Iso from MapCHECK origin: {0}'}" />
-                                <Border Margin="0,3,0,0" Padding="4,2" CornerRadius="3" Style="{StaticResource ClearanceBadge}">
-                                    <TextBlock FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Clearance.Summary}" Foreground="{Binding Clearance.Brush}" />
-                                </Border>
+                                </DockPanel>
+                                <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" Text="{Binding PtvText}" ToolTip="{Binding PtvText}" />
+                                <TextBlock FontSize="12" Opacity="0.75" Text="{Binding IsoCompact}" ToolTip="{Binding IsoFromOriginText}" />
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

@@ -11,12 +11,16 @@ namespace SrsMcPsqa.App.Views
     {
         private readonly string? _details;
 
-        public MessageDialog(string title, string message, string? details, MessageDialogKind kind, string okText, string? cancelText)
+        public MessageDialog(string title, string message, string? details, MessageDialogKind kind, string okText, string? cancelText,
+            System.Collections.Generic.IReadOnlyList<Infrastructure.DialogRow>? rows = null, string? note = null)
         {
             InitializeComponent();
             Title = title;
             TitleBarControl.Title = title;
             MessageText.Text = message;
+            MessageText.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
+            if (rows != null && rows.Count > 0) { RowsList.ItemsSource = rows; RowsList.Visibility = Visibility.Visible; }
+            if (!string.IsNullOrWhiteSpace(note)) { NoteText.Text = note; NoteText.Visibility = Visibility.Visible; }
             _details = details;
             OkButton.Content = okText;
             if (cancelText == null) CancelButton.Visibility = Visibility.Collapsed;

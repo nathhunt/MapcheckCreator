@@ -56,38 +56,31 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:QaPlanViewModel}">
                             <StackPanel>
-                                <TextBlock FontWeight="SemiBold" FontSize="14" Text="{Binding Header}" />
-                                <TextBlock FontSize="11" FontStyle="Italic" TextWrapping="Wrap" Text="{Binding OriginText}"
+                                <DockPanel>
+                                    <Ellipse DockPanel.Dock="Right" Width="10" Height="10" Margin="6,0,0,0" VerticalAlignment="Center"
+                                             Fill="{Binding Clearance.Brush}" ToolTip="{Binding Clearance.ShortText}"
+                                             Visibility="{Binding IsQaPlan, Converter={StaticResource BoolToVis}}" />
+                                    <TextBlock DockPanel.Dock="Right" FontWeight="Bold" Text="{Binding CalcIcon}"
+                                               Foreground="{Binding CalcOk, Converter={StaticResource StatusBrush}}" ToolTip="{Binding StatusLine}" />
+                                    <TextBlock FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" Text="{Binding Header}" />
+                                </DockPanel>
+                                <TextBlock FontSize="11" FontWeight="Bold" Text="{Binding OriginText}" ToolTip="{Binding Notes}"
                                            Visibility="{Binding OriginText, Converter={StaticResource BoolToVis}}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsOutOfDate}" Value="True">
                                                     <Setter Property="Foreground" Value="{x:Static inf:StatusBrushConverter.Bad}" />
-                                                    <Setter Property="FontWeight" Value="Bold" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding AssignedText}" />
-                                <TextBlock FontSize="12" Text="{Binding StatusLine}" Foreground="{Binding CalcOk, Converter={StaticResource StatusBrush}}" />
-                                <TextBlock FontSize="11" TextWrapping="Wrap" Opacity="0.8" Text="{Binding IsoFromOriginText, StringFormat='Iso from MapCHECK origin: {0}'}" />
-                                <Border Margin="0,3,0,0" Padding="4,2" CornerRadius="3" Style="{StaticResource ClearanceBadge}"
-                                        Visibility="{Binding IsQaPlan, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Clearance.Summary}" Foreground="{Binding Clearance.Brush}" />
-                                </Border>
-                                <TextBlock FontSize="11" TextWrapping="Wrap" FontStyle="Italic" Text="{Binding FineTuneBadge}" Margin="0,2,0,0">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding FineTuneBadge}" Value="">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" Text="{Binding AssignedText}" ToolTip="{Binding AssignedText}" />
+                                <TextBlock FontSize="12" Opacity="0.75" Text="{Binding IsoCompact}" ToolTip="{Binding IsoFromOriginText}" />
+                                <TextBlock FontSize="11" FontStyle="Italic" Text="{Binding FineTuneBadge}"
+                                           Visibility="{Binding FineTuneBadge, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -168,13 +161,12 @@
                     <!-- PTV QA plans only: position, clearance and fine-tune (not the 5×5 constancy plan) -->
                     <StackPanel Visibility="{Binding IsQaPlan, Converter={StaticResource BoolToVis}}">
                     <!-- current position, and the new one when a move is chosen -->
-                    <views:IsoShiftCard Margin="0,8,0,0" Title="{Binding PlanId, StringFormat='QA isocentre · {0} (now)'}" Offset="{Binding IsoFromOrigin}"
+                    <views:IsoShiftCard Margin="0,8,0,0" Title="QA isocentre now" Offset="{Binding IsoFromOrigin}"
                                         ClearanceState="{Binding Clearance.State}" />
-                    <views:ClearancePanel Margin="0,6,0,0" DataContext="{Binding Clearance}" />
-                    <views:IsoShiftCard Margin="0,6,0,0" Title="After the chosen move" Offset="{Binding PreviewIsoFromOrigin}" ClearanceState="{Binding PreviewClearance.State}"
+                    <views:IsoShiftCard Margin="0,6,0,0" Title="After the move" Offset="{Binding PreviewIsoFromOrigin}" ClearanceState="{Binding PreviewClearance.State}"
                                         Visibility="{Binding CanPreview, Converter={StaticResource BoolToVis}}" />
-                    <views:ClearancePanel Margin="0,6,0,0" DataContext="{Binding PreviewClearance}"
-                                          Visibility="{Binding DataContext.CanPreview, RelativeSource={RelativeSource AncestorType=StackPanel}, Converter={StaticResource BoolToVis}}" />
+                    <!-- one clearance block: after the move if one is chosen, else now -->
+                    <views:ClearancePanel Margin="0,6,0,0" DataContext="{Binding ShownClearance}" />
 
                     <!-- fine-tune -->
                     <TextBlock Style="{StaticResource Label}" Margin="0,12,0,4" Text="Fine-tune (optional)" />
@@ -195,13 +187,31 @@
                             <StackPanel>
                                 <TextBlock FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding SuggestionHeadline}"
                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                <ItemsControl Margin="0,4,0,0" ItemsSource="{Binding PredictedLines}" Visibility="{Binding HasSuggestion, Converter={StaticResource BoolToVis}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock FontSize="11" TextWrapping="Wrap" Text="{Binding}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <Grid Margin="0,4,0,0" Visibility="{Binding HasSuggestion, Converter={StaticResource BoolToVis}}" Grid.IsSharedSizeScope="True">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                    <Grid TextElement.FontSize="11" TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" SharedSizeGroup="D" /><ColumnDefinition Width="Auto" SharedSizeGroup="J" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="PTV" />
+                                        <TextBlock Grid.Column="1" Margin="10,0,0,0" Text="≥Rx diodes" />
+                                        <TextBlock Grid.Column="2" Margin="10,0,0,0" Text="Score J" />
+                                    </Grid>
+                                    <ItemsControl Grid.Row="1" ItemsSource="{Binding PredictedRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid TextElement.FontSize="11" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" SharedSizeGroup="D" /><ColumnDefinition Width="Auto" SharedSizeGroup="J" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Id}" ToolTip="{Binding Id}" />
+                                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" Text="{Binding Diodes}" />
+                                                    <TextBlock Grid.Column="2" Margin="10,0,0,0" Text="{Binding Score}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -220,7 +230,8 @@
                             <ui:TextBox Grid.Row="3" Grid.Column="1" Margin="0,2" Text="{Binding CustomZ, UpdateSourceTrigger=PropertyChanged}" />
                         </Grid>
                         <RadioButton Content="Keep position" IsChecked="{Binding KeepCurrent}" Margin="0,2" />
-                        <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding ResultText}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding ResultText}" Foreground="{x:Static inf:StatusBrushConverter.Bad}"
+                                   Visibility="{Binding ResultText, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                     </StackPanel>
                 </StackPanel>

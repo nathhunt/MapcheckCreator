@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SrsMcPsqa.App.Controls;
 using SrsMcPsqa.App.Rendering;
+using SrsMcPsqa.App.Infrastructure;
 using SrsMcPsqa.Core.Geometry;
 using SrsMcPsqa.Core.Models;
 using SrsMcPsqa.Core.Optimisation;
@@ -471,15 +472,18 @@ namespace SrsMcPsqa.App.ViewModels
                 return;
             }
             var planes = Planes.ToList();
-            var list = string.Join(Environment.NewLine, planes.Select(p => $"  Plan {p.Number}: {p.OrientationText}, {p.DepthText}, PTVs: {string.Join(", ", p.AssignedIndices.Select(k => _rows[k].Id))}"));
-            var clearanceWarnings = planes.Select(p => p.Clearance.WarningLine($"Plan {p.Number}")).Where(w => w != null).ToList();
-            if (clearanceWarnings.Count > 0)
-                list += $"{Environment.NewLine}{Environment.NewLine}Couch clearance:{Environment.NewLine}" + string.Join(Environment.NewLine, clearanceWarnings);
             var refOrients = ReferenceOrientations;
-            if (refOrients.Count > 0) list += Environment.NewLine + Environment.NewLine + ReferenceFieldText.TrimStart('+', ' ');
+            // One row per plan: PTVs, and the couch clearance in colour; then the 5×5 plans.
+            var dialogRows = planes.Select(p => new DialogRow($"Plan {p.Number} · {p.OrientationText}",
+                    string.Join(", ", p.AssignedIndices.Select(k => _rows[k].Id)), p.Clearance.RowValue, p.Clearance.RowStatus)).ToList();
+            var energies = Session.ClinicalPlan?.Energies ?? Array.Empty<string>();
+            foreach (var o in refOrients)
+                dialogRows.Add(new DialogRow($"5×5 · {o.Label()}", $"{string.Join(", ", energies)} · {ReferenceField.MonitorUnits:0} MU"));
+            bool clearanceProblem = planes.Any(p => p.Clearance.HasProblem);
             if (!Session.Dialogs.Confirm("Create QA plans",
-                    $"Create {planes.Count} QA plan(s){(refOrients.Count > 0 ? $" and {refOrients.Count} 5×5 constancy plan(s)" : "")} in course '{course.Id}'{(course.WillBeCreated ? " (new course, created now)" : "")} and calculate dose?{Environment.NewLine}{Environment.NewLine}{list}",
-                    "Create and calculate"))
+                    $"Course {course.Id}{(course.WillBeCreated ? " (new)" : "")}",
+                    "Create and calculate", rows: dialogRows,
+                    note: clearanceProblem ? "Couch clearance doesn't block creation. Check the plan before measuring." : null))
                 return;
             LogPlanes("Creating");
 

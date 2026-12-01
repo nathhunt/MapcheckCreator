@@ -170,3 +170,13 @@ namespace SrsMcPsqa.Core.Tests
         }
     }
 }
+
+namespace SrsMcPsqa.Core.Tests
+{
+    public class ShiftLabelCompactTests
+    {
+        [Xunit.Fact]
+        public void CompactShowsLetterAndMillimetres() =>
+            Xunit.Assert.Equal("L4  A25  I15.5 mm", Geometry.ShiftLabels.Compact(new Geometry.Vec3(4, -25, -15.5)));
+    }
+}

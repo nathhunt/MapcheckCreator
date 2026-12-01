@@ -42,6 +42,8 @@ namespace SrsMcPsqa.App.ViewModels
         /// <summary>Gantry–couch clearance at the current position, and after the chosen move.</summary>
         public ClearanceViewModel Clearance { get; }
         public ClearanceViewModel PreviewClearance { get; }
+        /// <summary>The clearance to show: after the chosen move when there is one, else at the current position.</summary>
+        public ClearanceViewModel ShownClearance => CanPreview ? PreviewClearance : Clearance;
 
         public PhantomImageInfo Phantom { get; }
         public PlanningSession Session => _session;
@@ -56,8 +58,8 @@ namespace SrsMcPsqa.App.ViewModels
         public bool CanChange => !IsReadOnly;
         public string OriginText => string.Join(" · ", new[]
         {
-            IsFromEarlierSession ? "From an earlier session" : null,
-            IsReadOnly ? "completed course: read-only" : null,
+            IsFromEarlierSession ? "earlier session" : null,
+            IsReadOnly ? "read-only" : null,
             IsOutOfDate ? "OUT OF DATE" : null,
         }.Where(t => t != null));
 
@@ -66,8 +68,12 @@ namespace SrsMcPsqa.App.ViewModels
         public bool HasFineTune => FineTune != null;
 
         /// <summary>Short fine-tune state for the plan list.</summary>
-        public string FineTuneBadge => FineTune == null ? (Iterations > 0 ? $"Fine-tuned ×{Iterations}" : "")
-            : FineTune.WillMove ? "Shift pending: " + FineTune.ChosenMoveShort : "Keep current position";
+        public string FineTuneBadge => FineTune?.WillMove == true ? "→ move " + FineTune.ChosenMoveShort
+            : Iterations > 0 ? $"fine-tuned ×{Iterations}" : "";
+
+        /// <summary>Compact shift for the plan list ("at origin" for the 5×5).</summary>
+        public string IsoCompact => IsReferenceField ? "at origin" : ShiftLabels.Compact(IsoFromOrigin);
+        public string CalcIcon => CalcOk ? "✓" : "✗";
 
         partial void OnIterationsChanged(int value) => OnPropertyChanged(nameof(FineTuneBadge));
         partial void OnFineTuneChanged(FineTuneRowViewModel? value) { ShowPreview = true; _ = UpdatePreviewAsync(); }
@@ -85,7 +91,7 @@ namespace SrsMcPsqa.App.ViewModels
         public IReadOnlyList<PtvRowViewModel> Rows { get; }
         public ObservableCollection<MetricRowViewModel> Metrics { get; } = new ObservableCollection<MetricRowViewModel>();
 
-        [ObservableProperty] [NotifyPropertyChangedFor(nameof(PlanId), nameof(Isocentre), nameof(ArrayCentre), nameof(IsoText), nameof(ArrayText), nameof(CalcText), nameof(CalcOk), nameof(WarningsText), nameof(HasWarnings), nameof(IsoFromOriginText), nameof(IsoFromOrigin), nameof(StatusLine))]
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(PlanId), nameof(Isocentre), nameof(ArrayCentre), nameof(IsoText), nameof(ArrayText), nameof(CalcText), nameof(CalcOk), nameof(WarningsText), nameof(HasWarnings), nameof(IsoFromOriginText), nameof(IsoFromOrigin), nameof(StatusLine), nameof(IsoCompact), nameof(CalcIcon))]
         private QaPlanResult _result;
         [ObservableProperty] private bool _isChecked;
         [ObservableProperty] private int _iterations;
@@ -123,9 +129,9 @@ namespace SrsMcPsqa.App.ViewModels
         /// <summary>QA dose is one fraction: compare with Rx per fraction.</summary>
         public int Fractions => Math.Max(1, _session.ClinicalPlan?.Fractions ?? 1);
         private double RxScale => 1.0 / Fractions;
-        public string Header => IsReferenceField ? $"{PlanId} · 5×5 constancy" : $"{PlanId} · {Orientation.Label()}";
+        public string Header => IsReferenceField ? $"{PlanId} · 5×5" : $"{PlanId} · {Orientation.Label()}";
         public string AssignedText => IsReferenceField
-            ? $"Gantry {ReferenceField.GantryAngle(Orientation):0}° on the {Orientation.ShortLabel()}° image, {ReferenceField.MonitorUnits:0} MU per energy"
+            ? $"G{ReferenceField.GantryAngle(Orientation):0}° · {ReferenceField.MonitorUnits:0} MU per energy"
             : string.Join(", ", AssignedRows.Select(r => r.Id));
 
         /// <summary>Patient point on the array centre.</summary>
@@ -220,6 +226,7 @@ namespace SrsMcPsqa.App.ViewModels
         {
             int version = ++_previewVersion;
             OnPropertyChanged(nameof(CanPreview));
+            OnPropertyChanged(nameof(ShownClearance));
             OnPropertyChanged(nameof(PreviewIsoFromOrigin));
             if (PreviewIsoFromOrigin is Vec3 previewIso) PreviewClearance.Update(previewIso);
             _preview = null;
@@ -271,6 +278,15 @@ namespace SrsMcPsqa.App.ViewModels
     }
 
     public enum FineTuneDecision { Accept, Edit, Discard }
+
+    /// <summary>One PTV in the fine-tune prediction table.</summary>
+    public sealed class PredictedRow
+    {
+        public PredictedRow(string id, string diodes, string score) { Id = id; Diodes = diodes; Score = score; }
+        public string Id { get; }
+        public string Diodes { get; }
+        public string Score { get; }
+    }
 
     /// <summary>One row of the fine-tune proposal table.</summary>
     public sealed partial class FineTuneRowViewModel : ObservableObject
@@ -342,20 +358,20 @@ namespace SrsMcPsqa.App.ViewModels
             {
                 var iso = NewIsocentre(out var error);
                 if (error != null || iso == null) return "";
-                return ShiftLabels.Describe(IsoGeometry.ArrayCentreInPatient(Plan.Phantom.UserOrigin, Plan.ClinicalIso, iso.Value) - Plan.ArrayCentre);
+                return ShiftLabels.Compact(IsoGeometry.ArrayCentreInPatient(Plan.Phantom.UserOrigin, Plan.ClinicalIso, iso.Value) - Plan.ArrayCentre);
             }
         }
 
         public string SuggestionHeadline => HasSuggestion
-            ? "Suggested: move the array from its current position " + ShiftLabels.Describe(SuggestedMove)
+            ? "Move array " + ShiftLabels.Compact(SuggestedMove)
             : Proposal.Improves
-                ? string.Format(CultureInfo.InvariantCulture, "No worthwhile change (< {0:0.#} mm on every axis).", Threshold)
-                : "Current position is best.";
+                ? string.Format(CultureInfo.InvariantCulture, "No worthwhile change (< {0:0.#} mm)", Threshold)
+                : "Already at the best position";
 
-        /// <summary>Predicted change per PTV, one line each.</summary>
-        public IReadOnlyList<string> PredictedLines => Proposal.Predicted.Targets.Zip(Proposal.Current.Targets, (p, c) =>
-            string.Format(CultureInfo.InvariantCulture, "{0}: diodes ≥ Rx {1} → {2}, J {3:0.000} → {4:0.000}{5}",
-                p.TargetId, c.DiodesAtOrAboveRx, p.DiodesAtOrAboveRx, c.Score, p.Score, p.Clipped ? " (clipped)" : "")).ToList();
+        /// <summary>Predicted change per PTV (table rows).</summary>
+        public IReadOnlyList<PredictedRow> PredictedRows => Proposal.Predicted.Targets.Zip(Proposal.Current.Targets, (p, c) =>
+            new PredictedRow(p.TargetId + (p.Clipped ? " ◐" : ""), $"{c.DiodesAtOrAboveRx} → {p.DiodesAtOrAboveRx}",
+                string.Format(CultureInfo.InvariantCulture, "{0:0.00} → {1:0.00}", c.Score, p.Score))).ToList();
 
         public bool IsEditing => Decision == FineTuneDecision.Edit;
         public string PlanId => Plan.PlanId;
@@ -407,10 +423,9 @@ namespace SrsMcPsqa.App.ViewModels
         {
             get
             {
-                var iso = NewIsocentre(out var error);
-                if (error != null) return error;
-                if (iso == null || (iso.Value - Plan.Isocentre).Length <= 1e-6) return "The plan stays as it is.";
-                return "New QA isocentre from MapCHECK origin: " + ShiftLabels.Describe(iso.Value - Plan.Phantom.UserOrigin);
+                // Only errors: the new shift is on the "After the move" card.
+                NewIsocentre(out var error);
+                return error ?? "";
             }
         }
 
@@ -503,12 +518,10 @@ namespace SrsMcPsqa.App.ViewModels
                 if (iso != null && (iso.Value - p.Isocentre).Length > 1e-6) moves.Add((p, iso.Value));
             }
             if (moves.Count == 0) { Session.Dialogs.ShowInfo("Nothing to apply", "No plan is set to move."); return; }
-            var list = string.Join(Environment.NewLine, moves.Select(m => $"  {m.Plan.PlanId}: array {m.Plan.FineTune!.ChosenMoveShort}"));
-            var clearanceWarnings = moves.Select(m => m.Plan.PreviewClearance.WarningLine(m.Plan.PlanId)).Where(w => w != null).ToList();
-            if (clearanceWarnings.Count > 0)
-                list += $"{Environment.NewLine}{Environment.NewLine}Couch clearance after the move:{Environment.NewLine}" + string.Join(Environment.NewLine, clearanceWarnings);
-            if (!Session.Dialogs.Confirm("Move isocentres",
-                    $"Move the isocentre and recalculate {moves.Count} QA plan(s)?{Environment.NewLine}{Environment.NewLine}{list}", "Move and recalculate")) return;
+            var dialogRows = moves.Select(m => new Infrastructure.DialogRow(m.Plan.PlanId, "array " + m.Plan.FineTune!.ChosenMoveShort,
+                m.Plan.PreviewClearance.RowValue, m.Plan.PreviewClearance.RowStatus)).ToList();
+            if (!Session.Dialogs.Confirm("Move and recalculate", "", "Move and recalculate", rows: dialogRows,
+                    note: moves.Any(m => m.Plan.PreviewClearance.HasProblem) ? "Couch clearance after the move is shown in colour." : null)) return;
 
             await Shell.RunAsync($"Moving isocentre and recalculating {moves.Count} plan(s)", async (pr, ct) =>
             {
@@ -629,9 +642,8 @@ namespace SrsMcPsqa.App.ViewModels
         private async Task DeleteAsync(List<QaPlanViewModel> plans)
         {
             if (plans.Count == 0) return;
-            if (!Session.Dialogs.Confirm("Delete QA plans",
-                    $"Delete {plans.Count} QA plan(s) from Eclipse?\n\n{string.Join("\n", plans.Select(p => "  " + p.PlanId))}",
-                    "Delete", danger: true))
+            if (!Session.Dialogs.Confirm("Delete QA plans", $"Delete from Eclipse?", "Delete", danger: true,
+                    rows: plans.Select(p => new Infrastructure.DialogRow(p.PlanId, p.CourseId)).ToList()))
                 return;
             Infrastructure.Log.Info("Deleting QA plans: " + string.Join(", ", plans.Select(p => $"{p.CourseId}/{p.PlanId}")));
             await Shell.RunAsync("Deleting QA plans", async (pr, ct) =>

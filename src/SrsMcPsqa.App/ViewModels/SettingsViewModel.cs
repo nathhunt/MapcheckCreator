@@ -162,21 +162,20 @@ namespace SrsMcPsqa.App.ViewModels
                     if (problems.Count > 0)
                     {
                         Session.Dialogs.ShowInfo("Check the settings",
-                            "Nothing was saved:" + System.Environment.NewLine + System.Environment.NewLine +
-                            string.Join(System.Environment.NewLine, problems.Select(x => "  • " + x)));
+                            "Nothing was saved.", problems.Select(x => new DialogRow(x, status: RowStatus.Bad)).ToList());
                         return;
                     }
                     if (_departmentTimeAtOpen != SettingsStore.DepartmentFileTimeUtc &&
                         !Session.Dialogs.Confirm("Department settings changed meanwhile",
                             "Someone else changed the settings since you opened this page. Saving replaces their changes.", "Save anyway", danger: true))
                         return;
-                    string list = string.Join(System.Environment.NewLine, changes.Select(c => $"  {c.Field}: '{c.Old}' → '{c.New}'"));
+                    var changeRows = changes.Select(c => new DialogRow(c.Field, $"{(c.Old.Length == 0 ? "–" : c.Old)} → {(c.New.Length == 0 ? "–" : c.New)}")).ToList();
                     // The file couldn't be read: the "old" values are built-in defaults, and saving replaces the file.
                     string unreadable = Session.SettingsError == null ? "" :
                         $"{System.Environment.NewLine}{System.Environment.NewLine}The current file is unreadable and will be replaced (kept as .bak).";
                     if (!Session.Dialogs.Confirm("Change DEPARTMENT settings?",
-                            $"Applies to everyone using this installation.{System.Environment.NewLine}{System.Environment.NewLine}{list}{unreadable}",
-                            "Change department settings", danger: true))
+                            "Applies to everyone using this installation.", "Change department settings", danger: true,
+                            rows: changeRows, note: unreadable.Length > 0 ? unreadable.Trim() : null))
                         return;
                     try { SettingsStore.SaveDepartment(Edit); }
                     catch (System.UnauthorizedAccessException)

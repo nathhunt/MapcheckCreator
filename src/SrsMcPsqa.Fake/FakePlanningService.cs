@@ -294,7 +294,7 @@ namespace SrsMcPsqa.Fake
             steps?.Report(new QaProgressEvent { PlanId = planId, Step = "Calculate dose", State = QaStepState.Done, IsCalculation = true, Model = DemoModel, Beams = 1, ControlPoints = 2, Detail = $"{DemoModel}, 1 field" });
             steps?.Report(new QaProgressEvent
             {
-                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "equal to 100 MU per field (max difference 0.000 MU)",
+                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "✓ exact",
                 MuResults = new[] { new BeamMuResult(ReferenceField.BeamId("6X-FFF"), 100, 100, 0.05) },
             });
             var dose = await StepAsync(steps, planId, "Read calculated dose", () => Task.Run(() => ReferenceDose(region, iso, o), ct)).ConfigureAwait(false);
@@ -338,7 +338,7 @@ namespace SrsMcPsqa.Fake
             });
             steps?.Report(new QaProgressEvent
             {
-                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "equal to the clinical MUs (max difference 0.000 MU)",
+                PlanId = planId, Step = "Check MUs", State = QaStepState.Done, Detail = "✓ exact",
                 MuResults = DemoMus.Select((mu, i) => new BeamMuResult($"Arc{i + 1}", mu, mu, 0.05)).ToList(),
             });
             var shift = iso - _patient.Isocentre + CalculationOffset;
